@@ -9,7 +9,7 @@ A beautiful, dark-themed dashboard for astrophotography planning. Get today's we
 | 🌤️ **Today's Weather** | Current temperature, conditions, humidity, wind, cloud cover, precipitation, and UV index |
 | ☁️ **Clear Skies Forecast** | 7-night cloud cover forecast averaged between each day's actual sunset and sunrise, with color-coded ratings (Excellent / Good / Fair / Poor) |
 | 🔭 **Clear Outside** | The official [Clear Outside](https://clearoutside.com) forecast image for your location — full astro table with cloud cover, transparency, seeing, and darkness. Updates hourly; click through for the interactive forecast |
-| 🌌 **Astrophotography Outlook** | Automatically calculates the next best night for astrophotography based on cloud cover and moon phase, with the message: *"Next clear night for astrophotography should be…"* |
+| 🌌 **Astrophotography Outlook** | Picks the next night with a **≥2-hour clear window between sunset and 2 AM** (longest window wins, then clearest skies, then least moonlight) and states the exact window times. If no night qualifies, says so and shows a consolation APOD image + links to the APOD, JWST & Roman galleries |
 | 📰 **Global News** | Latest headlines from BBC World, Reuters, AP News, NPR, and Al Jazeera |
 
 ## Live Demo
@@ -62,9 +62,14 @@ Analyzes hourly cloud cover data between each day's **actual sunset and the foll
 Displays the official [Clear Outside](https://clearoutside.com) forecast image (`forecast_image_large/{lat}/{lon}/forecast.png`, coordinates rounded to 2 decimal places), which refreshes hourly. Clear Outside offers no public JSON API, so this is an embedded image — the automatic calculations on this dashboard are powered by Open-Meteo. Clicking the image opens the full interactive Clear Outside forecast.
 
 ### Astrophotography Night Prediction
-Combines cloud cover forecasts with moon phase calculations to find the optimal night. The algorithm scores each night based on:
-- **Cloud cover** (primary factor — lower is better)
-- **Moon illumination** (secondary factor — less moon = darker skies = better for deep-sky objects)
+Each night is scanned for the longest run of consecutive hours with cloud cover **≤ 30%** within the **sunset → 2 AM** window. A night only qualifies if it contains a clear window of **at least 2 consecutive hours**. The recommended night is the qualifying night with the **longest clear window** (ties broken by lower average cloud cover, then less moonlight), and the message states the exact window times and average cloud cover within the window.
+
+If **no night** in the next 7 qualifies, the dashboard reports that no clear skies are coming up and shows a consolation treat: a recent **APOD** image (fetched via NASA's APOD RSS feed through rss2json) plus links to the APOD page, the **James Webb** image gallery, and the **Nancy Grace Roman** image gallery.
+
+The thresholds are constants in `app.js` and easy to tweak:
+- `CLEAR_THRESHOLD` (default `30`) — max cloud cover % for an hour to count as clear
+- `MIN_CLEAR_HOURS` (default `2`) — minimum consecutive clear hours required
+- `WINDOW_END_HOUR` (default `2`) — the window runs from sunset until this hour (2 AM)
 
 ### Moon Phase
 Calculated using the synodic month (29.53 days) from a known new moon reference point (January 6, 2000).
