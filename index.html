@@ -74,8 +74,8 @@
         <!-- Clear Skies Forecast Card -->
         <section class="card forecast-card">
             <div class="card-header">
-                <h2 class="card-title"><span class="card-icon">☁️</span> Clear Skies Forecast</h2>
-                <span class="card-subtitle">Avg cloud cover, sunset → sunrise · next 7 nights</span>
+                <h2 class="card-title"><span class="card-icon">☁️</span> Clear Window Forecast</h2>
+                <span class="card-subtitle" id="forecast-subtitle">Longest clear stretch per night · next 7 nights</span>
             </div>
             <div class="forecast-grid" id="forecast-grid">
                 <div class="loading-spinner">Loading forecast…</div>
@@ -85,13 +85,13 @@
         <!-- Clear Outside Card -->
         <section class="card clearoutside-card">
             <div class="card-header">
-                <h2 class="card-title"><span class="card-icon">🔭</span> Clear Outside</h2>
-                <span class="card-subtitle">Full astro forecast — cloud, transparency, seeing & darkness</span>
+                <h2 class="card-title"><span class="card-icon">🔭</span> Clear Outside — Next ~48 Hours</h2>
+                <span class="card-subtitle">Detailed hourly astro data (cloud layers, visibility, dew risk, wind) · 7-night outlook in the forecast card above</span>
             </div>
             <a id="clearoutside-link" class="clearoutside-embed" href="https://clearoutside.com" target="_blank" rel="noopener">
                 <img id="clearoutside-img" alt="Clear Outside forecast for current location" />
             </a>
-            <p class="clearoutside-note">Official forecast image by <a href="https://clearoutside.com" target="_blank" rel="noopener">Clear Outside</a> · Updates hourly · Click image for the full interactive forecast</p>
+            <p class="clearoutside-note">Official forecast image by <a href="https://clearoutside.com" target="_blank" rel="noopener">Clear Outside</a> · Updates hourly · Embed covers ~48h — click image for the full 7-day interactive forecast with seeing & darkness rows</p>
         </section>
 
         <!-- Astrophotography Night Card -->
@@ -103,6 +103,24 @@
                 <div class="astro-message" id="astro-message">
                     <div class="loading-spinner">Calculating best night…</div>
                 </div>
+                <details class="knobs">
+                    <summary>⚙️ Tweak forecast knobs</summary>
+                    <div class="knobs-grid">
+                        <label class="knob">
+                            <span>Clear threshold <em>% cloud — an hour counts as clear at or below this</em></span>
+                            <input type="number" id="knob-threshold" min="0" max="100" step="5" />
+                        </label>
+                        <label class="knob">
+                            <span>Min clear hours <em>consecutive hours required</em></span>
+                            <input type="number" id="knob-minhours" min="1" max="12" step="1" />
+                        </label>
+                        <label class="knob">
+                            <span>Window ends <em>AM hour (0–6), window = sunset → this hour</em></span>
+                            <input type="number" id="knob-endhour" min="0" max="6" step="1" />
+                        </label>
+                        <button id="knob-reset" class="search-btn" type="button">Reset defaults</button>
+                    </div>
+                </details>
                 <div class="astro-details" id="astro-details">
                     <div class="astro-detail-item">
                         <span class="astro-detail-label">🌙 Moon phase</span>

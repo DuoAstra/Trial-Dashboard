@@ -427,6 +427,67 @@ body {
     font-family: 'JetBrains Mono', monospace;
 }
 
+.knobs {
+    background: var(--bg-secondary);
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+}
+
+.knobs summary {
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    user-select: none;
+}
+
+.knobs summary:hover {
+    color: var(--text-primary);
+}
+
+.knobs-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: flex-end;
+    margin-top: 0.75rem;
+}
+
+.knob {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.knob em {
+    display: block;
+    font-style: normal;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.knob input {
+    width: 90px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.9rem;
+    outline: none;
+}
+
+.knob input:focus {
+    border-color: var(--accent-blue);
+}
+
+.forecast-day.recommended {
+    border: 1px solid var(--accent-purple);
+    background: rgba(167, 139, 250, 0.08);
+}
+
 /* Consolation treat (shown when no clear nights are forecast) */
 .astro-treat {
     padding: 1rem;

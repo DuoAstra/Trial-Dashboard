@@ -2,13 +2,37 @@
 // Astro Dashboard — Weather, Clear Skies & News
 // ============================================================
 
+const DEFAULT_SETTINGS = {
+    clearThreshold: 30,
+    minClearHours: 2,
+    windowEndHour: 2,
+};
+
 const state = {
     lat: null,
     lon: null,
     locationName: 'Detecting…',
     weather: null,
+    weatherData: null,
     forecast: null,
+    settings: loadSettings(),
 };
+
+function loadSettings() {
+    try {
+        const saved = JSON.parse(localStorage.getItem('astroDashSettings'));
+        if (saved && typeof saved === 'object') {
+            return { ...DEFAULT_SETTINGS, ...saved };
+        }
+    } catch (e) {}
+    return { ...DEFAULT_SETTINGS };
+}
+
+function saveSettings() {
+    try {
+        localStorage.setItem('astroDashSettings', JSON.stringify(state.settings));
+    } catch (e) {}
+}
 
 // ------------------------------------------------------------
 // Starfield background
@@ -180,80 +204,62 @@ function renderWeather(data) {
     state.weather = data;
 }
 
-// ------------------------------------------------------------
-// Clear skies forecast — avg cloud cover between sunset & sunrise
-// ------------------------------------------------------------
-function analyzeNightCloudCover(data) {
-    const times = data.hourly.time;
-    const clouds = data.hourly.cloud_cover;
-    const daily = data.daily;
-    const now = new Date(data.current.time);
-
-    const days = [];
-    // Night d runs from sunset on day d to sunrise the next morning.
-    // forecast_days=8 provides 7 complete nights.
-    const nightCount = Math.min(7, daily.time.length - 1);
-
-    for (let d = 0; d < nightCount; d++) {
-        const windowStart = new Date(daily.sunset[d]);
-        const windowEnd = new Date(daily.sunrise[d + 1]);
-
-        const nightClouds = [];
-        for (let i = 0; i < times.length; i++) {
-            const t = new Date(times[i]);
-            if (t < windowStart || t > windowEnd) continue;
-            if (d === 0 && t < now) continue;
-            nightClouds.push(clouds[i]);
-        }
-
-        const avgCloud = nightClouds.length > 0
-            ? nightClouds.reduce((a, b) => a + b, 0) / nightClouds.length
-            : 100;
-
-        days.push({
-            date: daily.time[d],
-            avgCloud: Math.round(avgCloud),
-            sunset: daily.sunset[d],
-            sunrise: daily.sunrise[d + 1],
-        });
+function windowRating(night) {
+    const w = night.bestWindow;
+    if (!w) {
+        return {
+            label: night.clearRunHours > 0 ? `${night.clearRunHours}h max` : 'Cloudy',
+            class: 'rating-poor',
+            barClass: 'cloudy',
+            hours: night.clearRunHours,
+        };
     }
-    return days;
+    let label, cls;
+    if (w.hours >= 4 && w.avgCloud <= 20) { label = 'Excellent'; cls = 'rating-excellent'; }
+    else if (w.hours >= 3 || w.avgCloud <= 15) { label = 'Good'; cls = 'rating-good'; }
+    else { label = 'Fair'; cls = 'rating-fair'; }
+    return { label, class: cls, barClass: 'clear', hours: w.hours };
 }
 
-function cloudRating(pct) {
-    if (pct <= 10) return { label: 'Excellent', class: 'rating-excellent', barClass: 'clear' };
-    if (pct <= 30) return { label: 'Good', class: 'rating-good', barClass: 'clear' };
-    if (pct <= 60) return { label: 'Fair', class: 'rating-fair', barClass: 'partly' };
-    return { label: 'Poor', class: 'rating-poor', barClass: 'cloudy' };
-}
-
-function renderForecast(days) {
+function renderForecast(nights, best, settings) {
     const container = document.getElementById('forecast-grid');
     container.innerHTML = '';
 
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const fmtTime = (d) => d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-    days.forEach((day, idx) => {
-        const date = new Date(day.date);
-        const rating = cloudRating(day.avgCloud);
+    document.getElementById('forecast-subtitle').textContent =
+        `Longest clear stretch per night · sunset → ${settings.windowEndHour} AM`;
+
+    nights.forEach((night, idx) => {
+        const date = new Date(`${night.date}T12:00:00`);
+        const rating = windowRating(night);
         const dayName = idx === 0 ? 'Tonight' : dayNames[date.getDay()];
         const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const isBest = best && best.date === night.date;
+        const w = night.bestWindow;
+        const tooltip = w
+            ? `${w.hours}h clear · ${fmtTime(w.start)}–${fmtTime(w.end)} · avg cloud ${w.avgCloud}%`
+            : night.clearRunHours > 0
+                ? `Best clear run only ${night.clearRunHours}h (need ${settings.minClearHours}h+)`
+                : `No clear hours between sunset and ${settings.windowEndHour} AM`;
 
         const el = document.createElement('div');
-        el.className = 'forecast-day';
+        el.className = 'forecast-day' + (isBest ? ' recommended' : '');
+        el.title = tooltip;
         el.innerHTML = `
-            <span class="forecast-day-name">${dayName}</span>
+            <span class="forecast-day-name">${isBest ? '⭐ ' : ''}${dayName}</span>
             <span class="forecast-day-date">${dateStr}</span>
             <div class="forecast-bar-container">
-                <div class="forecast-bar ${rating.barClass}" style="width: ${day.avgCloud}%"></div>
+                <div class="forecast-bar ${rating.barClass}" style="width: ${Math.min(100, Math.round(rating.hours / 6 * 100))}%"></div>
             </div>
-            <span class="forecast-pct">${day.avgCloud}%</span>
+            <span class="forecast-pct">${rating.hours > 0 ? rating.hours + 'h' : '—'}</span>
             <span class="forecast-rating ${rating.class}">${rating.label}</span>
         `;
         container.appendChild(el);
     });
 
-    state.forecast = days;
+    state.forecast = nights;
 }
 
 // ------------------------------------------------------------
@@ -283,11 +289,7 @@ function getMoonPhase(date) {
 // ------------------------------------------------------------
 // Clear windows — consecutive clear hours between sunset & 2 AM
 // ------------------------------------------------------------
-const CLEAR_THRESHOLD = 30; // max cloud cover % for an hour to count as "clear"
-const MIN_CLEAR_HOURS = 2;  // minimum consecutive clear hours for a usable night
-const WINDOW_END_HOUR = 2;  // clear-window cutoff (2 AM)
-
-function analyzeClearWindows(data) {
+function analyzeClearWindows(data, settings) {
     const times = data.hourly.time;
     const clouds = data.hourly.cloud_cover;
     const daily = data.daily;
@@ -297,12 +299,12 @@ function analyzeClearWindows(data) {
     const nightCount = Math.min(7, daily.time.length - 1);
 
     for (let d = 0; d < nightCount; d++) {
-        const night = { date: daily.time[d], dayIndex: d, bestWindow: null };
+        const night = { date: daily.time[d], dayIndex: d, bestWindow: null, clearRunHours: 0 };
 
         if (daily.sunset[d] && daily.time[d + 1]) {
             const windowStart = new Date(daily.sunset[d]);
             const windowEnd = new Date(
-                `${daily.time[d + 1]}T${String(WINDOW_END_HOUR).padStart(2, '0')}:00:00`
+                `${daily.time[d + 1]}T${String(settings.windowEndHour).padStart(2, '0')}:00:00`
             );
 
             const hours = [];
@@ -317,7 +319,7 @@ function analyzeClearWindows(data) {
             let bestRun = [];
             let run = [];
             for (const h of hours) {
-                if (h.cloud != null && h.cloud <= CLEAR_THRESHOLD) {
+                if (h.cloud != null && h.cloud <= settings.clearThreshold) {
                     run.push(h);
                     if (run.length > bestRun.length) bestRun = run.slice();
                 } else {
@@ -325,7 +327,9 @@ function analyzeClearWindows(data) {
                 }
             }
 
-            if (bestRun.length >= MIN_CLEAR_HOURS) {
+            night.clearRunHours = bestRun.length;
+
+            if (bestRun.length >= settings.minClearHours) {
                 night.bestWindow = {
                     start: bestRun[0].time,
                     end: new Date(bestRun[bestRun.length - 1].time.getTime() + 3600000),
@@ -342,7 +346,21 @@ function analyzeClearWindows(data) {
 // ------------------------------------------------------------
 // Astrophotography recommendation
 // ------------------------------------------------------------
-function renderAstroRecommendation(nights, weatherData) {
+function pickBestNight(nights) {
+    const qualifying = [];
+    nights.forEach((night) => {
+        night.moon = getMoonPhase(new Date(`${night.date}T12:00:00`));
+        if (night.bestWindow) qualifying.push(night);
+    });
+    qualifying.sort((a, b) =>
+        b.bestWindow.hours - a.bestWindow.hours ||
+        a.bestWindow.avgCloud - b.bestWindow.avgCloud ||
+        a.moon.illumination - b.moon.illumination
+    );
+    return qualifying[0] || null;
+}
+
+function renderAstroRecommendation(nights, weatherData, bestDay, settings) {
     const now = new Date();
     const moon = getMoonPhase(now);
 
@@ -360,27 +378,10 @@ function renderAstroRecommendation(nights, weatherData) {
     const treatEl = document.getElementById('astro-treat');
     treatEl.hidden = true;
 
-    // Keep only nights with a clear window of at least MIN_CLEAR_HOURS,
-    // and attach each night's moon phase
-    const qualifying = [];
-    nights.forEach((night) => {
-        night.moon = getMoonPhase(new Date(`${night.date}T12:00:00`));
-        if (night.bestWindow) qualifying.push(night);
-    });
-
-    // Longest clear window wins; ties broken by clearer skies, then less moonlight
-    qualifying.sort((a, b) =>
-        b.bestWindow.hours - a.bestWindow.hours ||
-        a.bestWindow.avgCloud - b.bestWindow.avgCloud ||
-        a.moon.illumination - b.moon.illumination
-    );
-
-    const bestDay = qualifying[0];
-
     if (!bestDay) {
         msgEl.innerHTML = `
             <strong>No clear skies coming up</strong> in the next ${nights.length} nights —
-            none offers at least ${MIN_CLEAR_HOURS} consecutive clear hours between sunset and ${WINDOW_END_HOUR} AM.
+            none offers at least ${settings.minClearHours} consecutive clear hours between sunset and ${settings.windowEndHour} AM.
             As a consolation, enjoy these instead 👇
         `;
         treatEl.hidden = false;
@@ -412,7 +413,7 @@ function renderAstroRecommendation(nights, weatherData) {
     msgEl.innerHTML = `
         Next clear night for astrophotography should be <strong>${dayName}</strong>
         (<span class="highlight">${dateStr}</span>): a <span class="highlight">${w.hours}-hour clear window
-        from ${fmtTime(w.start)} to ${fmtTime(w.end)}</span> between sunset and ${WINDOW_END_HOUR} AM
+        from ${fmtTime(w.start)} to ${fmtTime(w.end)}</span> between sunset and ${settings.windowEndHour} AM
         (avg cloud cover ${w.avgCloud}%).${moonMsg}
     `;
 }
@@ -548,17 +549,57 @@ function escapeHtml(str) {
 // ------------------------------------------------------------
 // Main load orchestration
 // ------------------------------------------------------------
+function renderAll() {
+    if (!state.weatherData) return;
+    const nights = analyzeClearWindows(state.weatherData, state.settings);
+    const best = pickBestNight(nights);
+    renderForecast(nights, best, state.settings);
+    renderAstroRecommendation(nights, state.weatherData, best, state.settings);
+}
+
+function initKnobs() {
+    const threshold = document.getElementById('knob-threshold');
+    const minHours = document.getElementById('knob-minhours');
+    const endHour = document.getElementById('knob-endhour');
+
+    threshold.value = state.settings.clearThreshold;
+    minHours.value = state.settings.minClearHours;
+    endHour.value = state.settings.windowEndHour;
+
+    const apply = () => {
+        const clamp = (v, min, max, fallback) => {
+            const n = parseInt(v, 10);
+            return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+        };
+        state.settings = {
+            clearThreshold: clamp(threshold.value, 0, 100, DEFAULT_SETTINGS.clearThreshold),
+            minClearHours: clamp(minHours.value, 1, 12, DEFAULT_SETTINGS.minClearHours),
+            windowEndHour: clamp(endHour.value, 0, 6, DEFAULT_SETTINGS.windowEndHour),
+        };
+        saveSettings();
+        renderAll();
+    };
+
+    [threshold, minHours, endHour].forEach((el) => el.addEventListener('change', apply));
+
+    document.getElementById('knob-reset').addEventListener('click', () => {
+        state.settings = { ...DEFAULT_SETTINGS };
+        saveSettings();
+        threshold.value = state.settings.clearThreshold;
+        minHours.value = state.settings.minClearHours;
+        endHour.value = state.settings.windowEndHour;
+        renderAll();
+    });
+}
+
 async function loadAll() {
     if (state.lat === null || state.lon === null) return;
 
     try {
         const weatherData = await fetchWeather();
+        state.weatherData = weatherData;
         renderWeather(weatherData);
-        
-        const forecastDays = analyzeNightCloudCover(weatherData);
-        renderForecast(forecastDays);
-        const clearNights = analyzeClearWindows(weatherData);
-        renderAstroRecommendation(clearNights, weatherData);
+        renderAll();
     } catch (e) {
         console.error('Failed to load weather:', e);
         document.getElementById('weather-grid').innerHTML = 
@@ -589,5 +630,6 @@ document.getElementById('location-input').addEventListener('keypress', (e) => {
 
 // Init
 createStarfield();
+initKnobs();
 detectLocation();
 loadNews();
