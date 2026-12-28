@@ -456,18 +456,33 @@ async function loadApodTreat() {
 }
 
 // ------------------------------------------------------------
-// Global News — via RSS feeds through a CORS proxy
+// Astronomy News — popular feeds, direct where CORS allows
 // ------------------------------------------------------------
 const NEWS_FEEDS = [
-    { name: 'BBC World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
-    { name: 'Reuters', url: 'https://www.reutersagency.com/feed/?best-topics=world&post_type=best' },
-    { name: 'AP News', url: 'https://apnews.com/hub/ap-top-news?output=rss' },
-    { name: 'NPR', url: 'https://feeds.npr.org/1001/rss.xml' },
-    { name: 'Al Jazeera', url: 'https://www.aljazeera.com/xml/rss/all.xml' },
+    { name: 'NASA Universe', url: 'https://science.nasa.gov/category/universe/feed/', direct: true },
+    { name: 'Space.com', url: 'https://www.space.com/feeds/all' },
+    { name: 'Universe Today', url: 'https://www.universetoday.com/feed/' },
 ];
 
+async function fetchDirectNewsFeed(feed) {
+    try {
+        const res = await fetch(feed.url);
+        if (!res.ok) return [];
+        const xml = new DOMParser().parseFromString(await res.text(), 'text/xml');
+        return Array.from(xml.querySelectorAll('item')).slice(0, 5).map(item => ({
+            title: item.querySelector('title')?.textContent || '',
+            link: item.querySelector('link')?.textContent || '',
+            pubDate: item.querySelector('pubDate')?.textContent || '',
+            source: feed.name,
+        })).filter(item => item.title && item.link);
+    } catch {
+        return [];
+    }
+}
+
 async function fetchNewsFeed(feed) {
-    // Use rss2json as CORS proxy
+    if (feed.direct) return fetchDirectNewsFeed(feed);
+
     const proxyUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}&count=5`;
     try {
         const res = await fetch(proxyUrl);

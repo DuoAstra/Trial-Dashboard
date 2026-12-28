@@ -1,6 +1,6 @@
 # 🔭 Astro Dashboard
 
-A beautiful, dark-themed dashboard for astrophotography planning. Get today's weather, a 7-day clear skies forecast, the next best night for astrophotography, and a summary of key global news — all in one place.
+A beautiful, dark-themed dashboard for astrophotography planning. Get today's weather, a 7-night clear-window forecast, the next best night for astrophotography, and the latest popular astronomy news — all in one place.
 
 ## Features
 
@@ -11,7 +11,7 @@ A beautiful, dark-themed dashboard for astrophotography planning. Get today's we
 | 🔭 **Clear Outside** | The official [Clear Outside](https://clearoutside.com) forecast image for your location — detailed hourly astro data (cloud layers, visibility, dew risk, wind). The embed covers **~48 hours**; click through for their full 7-day interactive forecast |
 | 🌌 **Astrophotography Outlook** | Picks the next night with a **≥2-hour clear window between sunset and 2 AM** (longest window wins, then clearest skies, then least moonlight) and states the exact window times. If no night qualifies, says so and shows a consolation APOD image + links to the APOD, JWST & Roman galleries |
 | ⚙️ **Tweakable Knobs** | A collapsible settings panel to adjust the clear threshold (% cloud), minimum clear hours, and window end hour — saved in `localStorage` and applied live |
-| 📰 **Global News** | Latest headlines from BBC World, Reuters, AP News, NPR, and Al Jazeera |
+| 🔭 **Astronomy News** | Latest headlines from NASA Universe, Space.com, and Universe Today — popular astronomy and space news, not academic journals |
 
 ## Live Demo
 
@@ -74,13 +74,11 @@ The **⚙️ Tweak forecast knobs** panel (in the Astrophotography Outlook card)
 ### Moon Phase
 Calculated using the synodic month (29.53 days) from a known new moon reference point (January 6, 2000).
 
-### News Feed
-Aggregates top stories from multiple RSS feeds via the [rss2json](https://rss2json.com/) API:
-- BBC World News
-- Reuters World
-- AP Top News
-- NPR News
-- Al Jazeera
+### Astronomy News Feed
+Aggregates top stories from popular astronomy and space news RSS feeds. NASA Universe is fetched directly because it allows browser CORS; Space.com and Universe Today use the [rss2json](https://rss2json.com/) API. All three were verified end-to-end:
+- **NASA Universe** — NASA astronomy, Webb, Hubble, Roman and universe discoveries
+- **Space.com** — spaceflight, astronomy and skywatching news
+- **Universe Today** — astronomy and space exploration headlines
 
 ## Project Structure
 
