@@ -75,11 +75,23 @@
         <section class="card forecast-card">
             <div class="card-header">
                 <h2 class="card-title"><span class="card-icon">☁️</span> Clear Skies Forecast</h2>
-                <span class="card-subtitle">Next 7 days cloud cover at night</span>
+                <span class="card-subtitle">Avg cloud cover, sunset → sunrise · next 7 nights</span>
             </div>
             <div class="forecast-grid" id="forecast-grid">
                 <div class="loading-spinner">Loading forecast…</div>
             </div>
+        </section>
+
+        <!-- Clear Outside Card -->
+        <section class="card clearoutside-card">
+            <div class="card-header">
+                <h2 class="card-title"><span class="card-icon">🔭</span> Clear Outside</h2>
+                <span class="card-subtitle">Full astro forecast — cloud, transparency, seeing & darkness</span>
+            </div>
+            <a id="clearoutside-link" class="clearoutside-embed" href="https://clearoutside.com" target="_blank" rel="noopener">
+                <img id="clearoutside-img" alt="Clear Outside forecast for current location" />
+            </a>
+            <p class="clearoutside-note">Official forecast image by <a href="https://clearoutside.com" target="_blank" rel="noopener">Clear Outside</a> · Updates hourly · Click image for the full interactive forecast</p>
         </section>
 
         <!-- Astrophotography Night Card -->

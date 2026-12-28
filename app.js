@@ -91,7 +91,20 @@ function setLocation(lat, lon, name) {
     state.locationName = name;
     document.getElementById('location-text').textContent = name;
     document.getElementById('weather-location').textContent = name;
+    renderClearOutside();
     loadAll();
+}
+
+// ------------------------------------------------------------
+// Clear Outside — official embed image (updated hourly)
+// ------------------------------------------------------------
+function renderClearOutside() {
+    const lat = state.lat.toFixed(2);
+    const lon = state.lon.toFixed(2);
+    document.getElementById('clearoutside-img').src =
+        `https://clearoutside.com/forecast_image_large/${lat}/${lon}/forecast.png`;
+    document.getElementById('clearoutside-link').href =
+        `https://clearoutside.com/forecast/${lat}/${lon}`;
 }
 
 // ------------------------------------------------------------
@@ -142,7 +155,7 @@ async function fetchWeather() {
     ].join(','));
     url.searchParams.set('hourly', 'cloud_cover');
     url.searchParams.set('timezone', 'auto');
-    url.searchParams.set('forecast_days', '7');
+    url.searchParams.set('forecast_days', '8');
 
     const res = await fetch(url);
     if (!res.ok) throw new Error('Weather fetch failed');
@@ -168,45 +181,29 @@ function renderWeather(data) {
 }
 
 // ------------------------------------------------------------
-// Clear skies forecast — analyze hourly cloud cover at night
+// Clear skies forecast — avg cloud cover between sunset & sunrise
 // ------------------------------------------------------------
 function analyzeNightCloudCover(data) {
-    const hourly = data.hourly;
+    const times = data.hourly.time;
+    const clouds = data.hourly.cloud_cover;
     const daily = data.daily;
-    const times = hourly.time;
-    const clouds = hourly.cloud_cover;
+    const now = new Date(data.current.time);
 
     const days = [];
-    for (let d = 0; d < daily.time.length; d++) {
-        const dateStr = daily.time[d];
-        const sunset = new Date(daily.sunset[d]);
-        const sunrise = new Date(daily.sunrise[d]);
+    // Night d runs from sunset on day d to sunrise the next morning.
+    // forecast_days=8 provides 7 complete nights.
+    const nightCount = Math.min(7, daily.time.length - 1);
 
-        // Collect cloud cover values during night hours (sunset to sunrise)
-        let nightClouds = [];
+    for (let d = 0; d < nightCount; d++) {
+        const windowStart = new Date(daily.sunset[d]);
+        const windowEnd = new Date(daily.sunrise[d + 1]);
+
+        const nightClouds = [];
         for (let i = 0; i < times.length; i++) {
             const t = new Date(times[i]);
-            // Night time: after sunset OR before sunrise
-            if (t >= sunset || t <= sunrise) {
-                // Only count hours between 21:00 and 04:00 for astrophotography
-                const hour = t.getHours();
-                if (hour >= 21 || hour <= 4) {
-                    nightClouds.push(clouds[i]);
-                }
-            }
-        }
-
-        // For the first day, also look at the evening of that day
-        if (d === 0) {
-            for (let i = 0; i < times.length; i++) {
-                const t = new Date(times[i]);
-                if (t.toDateString() === new Date(dateStr).toDateString()) {
-                    const hour = t.getHours();
-                    if (hour >= 21 || hour <= 23) {
-                        nightClouds.push(clouds[i]);
-                    }
-                }
-            }
+            if (t < windowStart || t > windowEnd) continue;
+            if (d === 0 && t < now) continue;
+            nightClouds.push(clouds[i]);
         }
 
         const avgCloud = nightClouds.length > 0
@@ -214,10 +211,10 @@ function analyzeNightCloudCover(data) {
             : 100;
 
         days.push({
-            date: dateStr,
+            date: daily.time[d],
             avgCloud: Math.round(avgCloud),
             sunset: daily.sunset[d],
-            sunrise: daily.sunrise[d],
+            sunrise: daily.sunrise[d + 1],
         });
     }
     return days;
@@ -294,9 +291,9 @@ function renderAstroRecommendation(forecastDays, weatherData) {
     document.getElementById('moon-illum').textContent = `${moon.illumination}%`;
 
     if (weatherData?.daily) {
-        const today = new Date(weatherData.daily.sunset[0]);
-        const sunrise = new Date(weatherData.daily.sunrise[0]);
-        document.getElementById('sunset').textContent = today.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        const sunset = new Date(weatherData.daily.sunset[0]);
+        const sunrise = new Date(weatherData.daily.sunrise[1] ?? weatherData.daily.sunrise[0]);
+        document.getElementById('sunset').textContent = sunset.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
         document.getElementById('sunrise').textContent = sunrise.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     }
 
@@ -305,8 +302,7 @@ function renderAstroRecommendation(forecastDays, weatherData) {
     let bestScore = Infinity;
 
     forecastDays.forEach((day, idx) => {
-        const dayDate = new Date(day.date);
-        dayDate.setDate(dayDate.getDate() + idx);
+        const dayDate = new Date(`${day.date}T12:00:00`);
         const dayMoon = getMoonPhase(dayDate);
         
         // Score: cloud cover (0-100) + moon illumination penalty (0-50)
