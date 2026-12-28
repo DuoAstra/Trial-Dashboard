@@ -367,6 +367,128 @@ body {
     color: var(--danger);
 }
 
+.heatmap-details {
+    margin-top: 1rem;
+    border-top: 1px solid var(--border-color);
+    padding-top: 1rem;
+}
+
+.heatmap-details summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    user-select: none;
+}
+
+.heatmap-details summary:hover {
+    color: var(--text-primary);
+}
+
+.heatmap-scroll {
+    overflow-x: auto;
+    margin-top: 1rem;
+    padding-bottom: 0.5rem;
+}
+
+.heatmap-grid {
+    display: grid;
+    grid-template-columns: 110px repeat(var(--hour-count), minmax(34px, 1fr));
+    gap: 3px;
+    min-width: 640px;
+}
+
+.heatmap-corner,
+.heatmap-hour {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    text-align: center;
+    padding: 0.35rem 0.1rem;
+    align-self: end;
+}
+
+.heatmap-corner {
+    text-align: left;
+}
+
+.heatmap-night {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-right: 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.heatmap-night span {
+    color: var(--text-muted);
+    font-size: 0.65rem;
+    font-weight: 400;
+}
+
+.heatmap-night.recommended {
+    color: var(--accent-purple);
+}
+
+.heatmap-cell {
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    background: var(--bg-secondary);
+    color: #fff;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+}
+
+.heatmap-cell:hover {
+    filter: brightness(1.25);
+}
+
+.heatmap-cell.empty {
+    background: var(--bg-primary);
+    opacity: 0.35;
+}
+
+.heatmap-cell.past {
+    opacity: 0.3;
+}
+
+.cloud-0 { background-color: #166534; }
+.cloud-1 { background-color: #3f6212; }
+.cloud-2 { background-color: #92400e; }
+.cloud-3 { background-color: #9a3412; }
+.cloud-4 { background-color: #991b1b; }
+
+.heatmap-cell.in-window,
+.legend-swatch.in-window {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: -2px;
+}
+
+.heatmap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+}
+
+.heatmap-legend span {
+    display: flex;
+    align-items: center;
+}
+
+.legend-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-right: 0.3rem;
+    border-radius: 3px;
+    background: var(--bg-secondary);
+}
+
 /* Astrophotography card */
 .astro-card {
     grid-column: span 2;
@@ -584,6 +706,219 @@ body {
     text-decoration: underline;
 }
 
+.target-card {
+    grid-column: span 2;
+}
+
+.target-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.target-item {
+    padding: 1rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    transition: border-color 0.2s;
+}
+
+.target-item:hover {
+    border-color: var(--accent-purple);
+}
+
+.target-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.target-name {
+    font-weight: 600;
+}
+
+.target-id {
+    margin-top: 0.2rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.target-hours {
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+    background: rgba(34, 211, 238, 0.1);
+    color: var(--accent-cyan);
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.target-night {
+    margin-top: 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+
+.target-time {
+    margin-top: 0.25rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.05rem;
+}
+
+.target-meta {
+    margin-top: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.target-empty,
+.target-note {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+.target-note {
+    margin-top: 1rem;
+    text-align: center;
+}
+
+.session-card {
+    grid-column: span 2;
+}
+
+.session-form {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    align-items: end;
+}
+
+.session-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+}
+
+.session-field-wide {
+    grid-column: span 2;
+}
+
+.session-field em {
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-style: normal;
+}
+
+.session-field input,
+.session-field select,
+.session-field textarea {
+    width: 100%;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    outline: none;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.85rem;
+}
+
+.session-field textarea {
+    min-height: 60px;
+    resize: vertical;
+}
+
+.session-field input:focus,
+.session-field select:focus,
+.session-field textarea:focus {
+    border-color: var(--accent-blue);
+}
+
+.session-save {
+    justify-content: center;
+    min-height: 42px;
+}
+
+.session-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.session-item {
+    padding: 1rem;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-secondary);
+}
+
+.session-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.session-target {
+    font-weight: 600;
+}
+
+.session-meta {
+    margin-top: 0.2rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.session-delete {
+    padding: 0.35rem 0.55rem;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.75rem;
+}
+
+.session-delete:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.session-integration {
+    margin-top: 0.6rem;
+    color: var(--accent-cyan);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+}
+
+.session-notes {
+    margin-top: 0.5rem;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    white-space: pre-wrap;
+}
+
+.session-empty,
+.session-privacy {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+.session-empty {
+    grid-column: 1 / -1;
+}
+
+.session-privacy {
+    margin-top: 1rem;
+    text-align: center;
+}
+
 /* News card */
 .news-card {
     grid-column: span 2;
@@ -694,6 +1029,68 @@ body {
     text-decoration: underline;
 }
 
+body {
+    transition: background-color 0.2s, color 0.2s;
+}
+
+body.red-mode {
+    --bg-primary: #080000;
+    --bg-secondary: #140000;
+    --bg-card: #1c0000;
+    --bg-card-hover: #280000;
+    --border-color: #4a1010;
+    --text-primary: #ff8080;
+    --text-secondary: #d65a5a;
+    --text-muted: #a83c3c;
+    --accent-blue: #ff6b6b;
+    --accent-purple: #ff4d4d;
+    --accent-cyan: #ff7b7b;
+    --accent-amber: #ff5c5c;
+    --accent-green: #ff6b6b;
+    --accent-red: #ff4d4d;
+    --success: #ff6b6b;
+    --warning: #ff5c5c;
+    --danger: #ff4d4d;
+    color-scheme: dark;
+}
+
+body.red-mode .header {
+    background: linear-gradient(180deg, rgba(8, 0, 0, 0.96) 0%, rgba(8, 0, 0, 0.75) 100%);
+}
+
+body.red-mode .stars-bg {
+    opacity: 0.12;
+}
+
+body.red-mode img,
+body.red-mode .heatmap-grid {
+    filter: brightness(0.55) sepia(1) saturate(3) hue-rotate(-25deg);
+}
+
+body.red-mode .title-icon,
+body.red-mode .card-icon {
+    filter: grayscale(1) sepia(1) saturate(5) hue-rotate(-20deg) brightness(0.75);
+}
+
+body.red-mode .forecast-bar.clear,
+body.red-mode .forecast-bar.partly,
+body.red-mode .forecast-bar.cloudy {
+    background: linear-gradient(90deg, #7f1d1d, #ef4444);
+}
+
+body.red-mode .rating-excellent,
+body.red-mode .rating-good,
+body.red-mode .rating-fair,
+body.red-mode .rating-poor {
+    background: rgba(239, 68, 68, 0.14);
+    color: #ff8a8a;
+}
+
+body.red-mode #red-mode-btn {
+    border-color: #ef4444;
+    background: rgba(239, 68, 68, 0.12);
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     .title {
@@ -704,8 +1101,17 @@ body {
         grid-template-columns: 1fr;
     }
     
-    .astro-card, .news-card, .clearoutside-card {
+    .astro-card, .news-card, .clearoutside-card, .target-card, .session-card {
         grid-column: span 1;
+    }
+
+    .target-list,
+    .session-list {
+        grid-template-columns: 1fr;
+    }
+
+    .session-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     
     .weather-details {
@@ -719,5 +1125,30 @@ body {
     .location-input {
         width: 100%;
         max-width: 300px;
+    }
+
+    .location-btn,
+    .search-btn {
+        min-height: 44px;
+        justify-content: center;
+    }
+
+    .card {
+        padding: 1rem;
+    }
+}
+
+@media (display-mode: standalone) {
+    .header {
+        padding-top: 1rem;
+    }
+
+    .location-btn,
+    .search-btn {
+        min-height: 48px;
+    }
+
+    .footer {
+        padding-bottom: 2.5rem;
     }
 }

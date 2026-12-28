@@ -16,6 +16,8 @@ const state = {
     weatherData: null,
     forecast: null,
     settings: loadSettings(),
+    redMode: false,
+    sessions: loadSessions(),
 };
 
 function loadSettings() {
@@ -31,6 +33,21 @@ function loadSettings() {
 function saveSettings() {
     try {
         localStorage.setItem('astroDashSettings', JSON.stringify(state.settings));
+    } catch (e) {}
+}
+
+function loadSessions() {
+    try {
+        const saved = JSON.parse(localStorage.getItem('astroDashSessions'));
+        return Array.isArray(saved) ? saved.filter(item => item && typeof item === 'object') : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function saveSessions() {
+    try {
+        localStorage.setItem('astroDashSessions', JSON.stringify(state.sessions));
     } catch (e) {}
 }
 
@@ -262,6 +279,61 @@ function renderForecast(nights, best, settings) {
     state.forecast = nights;
 }
 
+function renderHeatmap(nights, best, data) {
+    const container = document.getElementById('heatmap');
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const now = new Date(data.current.time);
+    const hourSet = new Set();
+
+    nights.forEach(night => {
+        (night.hours || []).forEach(hour => hourSet.add(hour.time.getHours()));
+    });
+
+    const order = hour => hour >= 12 ? hour - 24 : hour;
+    const hours = Array.from(hourSet).sort((a, b) => order(a) - order(b));
+
+    if (!hours.length) {
+        container.innerHTML = '<div class="loading-spinner">No hourly night data available.</div>';
+        return;
+    }
+
+    let html = `<div class="heatmap-grid" style="--hour-count: ${hours.length}">`;
+    html += '<div class="heatmap-corner">Night \\ hour</div>';
+    hours.forEach(hour => {
+        html += `<div class="heatmap-hour">${String(hour).padStart(2, '0')}:00</div>`;
+    });
+
+    nights.forEach((night, idx) => {
+        const date = new Date(`${night.date}T12:00:00`);
+        const dayName = idx === 0 ? 'Tonight' : dayNames[date.getDay()];
+        const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const isBest = best && best.date === night.date;
+        const byHour = new Map((night.hours || []).map(hour => [hour.time.getHours(), hour]));
+
+        html += `<div class="heatmap-night${isBest ? ' recommended' : ''}">${isBest ? '⭐ ' : ''}${dayName}<span>${dateStr}</span></div>`;
+
+        hours.forEach(hour => {
+            const sample = byHour.get(hour);
+            if (!sample) {
+                html += '<div class="heatmap-cell empty"></div>';
+                return;
+            }
+
+            const cloud = sample.cloud == null ? 100 : Math.round(sample.cloud);
+            const level = cloud <= 20 ? 0 : cloud <= 40 ? 1 : cloud <= 60 ? 2 : cloud <= 80 ? 3 : 4;
+            const inWindow = night.bestWindow && sample.time >= night.bestWindow.start && sample.time < night.bestWindow.end;
+            const past = idx === 0 && sample.time < now;
+            const classes = ['heatmap-cell', `cloud-${level}`, inWindow ? 'in-window' : '', past ? 'past' : ''].filter(Boolean).join(' ');
+            const timeLabel = sample.iso.slice(11, 16);
+            const tooltip = `${night.date} ${timeLabel} · ${cloud}% cloud${inWindow ? ' · clear window' : ''}`;
+            html += `<div class="${classes}" title="${tooltip}">${cloud}</div>`;
+        });
+    });
+
+    html += '</div>';
+    container.innerHTML = html;
+}
+
 // ------------------------------------------------------------
 // Moon phase calculation
 // ------------------------------------------------------------
@@ -284,6 +356,149 @@ function getMoonPhase(date) {
     else { name = 'Waning Crescent'; icon = '🌘'; }
     
     return { name, icon, illumination, phase };
+}
+
+const TARGET_CATALOG = [
+    { name: 'Rosette Nebula', id: 'NGC 2237', raHours: 6.5625, decDeg: 4.998 },
+    { name: 'California Nebula', id: 'NGC 1499', raHours: 4.0117, decDeg: 36.422 },
+    { name: 'Heart Nebula', id: 'IC 1805', raHours: 2.545, decDeg: 61.44 },
+    { name: 'Soul Nebula', id: 'IC 1848', raHours: 2.8567, decDeg: 60.42 },
+    { name: 'Horsehead Nebula', id: 'Barnard 33', raHours: 5.683, decDeg: -2.458 },
+    { name: 'Orion Nebula', id: 'M42', raHours: 5.588, decDeg: -5.391 },
+    { name: 'Veil Nebula', id: 'NGC 6960/6992', raHours: 20.85, decDeg: 31.0 },
+    { name: 'North America Nebula', id: 'NGC 7000', raHours: 20.98, decDeg: 44.53 },
+    { name: 'Crescent Nebula', id: 'NGC 6888', raHours: 20.201, decDeg: 38.36 },
+    { name: 'Lagoon Nebula', id: 'M8', raHours: 18.061, decDeg: -24.387 },
+    { name: 'Eagle Nebula', id: 'M16', raHours: 18.313, decDeg: -13.83 },
+    { name: 'Flaming Star Nebula', id: 'IC 405', raHours: 5.272, decDeg: 34.157 },
+];
+
+const MIN_TARGET_ALTITUDE = 30;
+
+function normalizeDegrees(value) {
+    return ((value % 360) + 360) % 360;
+}
+
+function locationTimeToDate(iso, offsetSeconds) {
+    const normalized = iso.endsWith('Z') ? iso : `${iso}Z`;
+    return new Date(Date.parse(normalized) - offsetSeconds * 1000);
+}
+
+function siderealDegrees(date, longitude) {
+    const julianDate = date.getTime() / 86400000 + 2440587.5;
+    const centuries = (julianDate - 2451545.0) / 36525;
+    const gmst = 280.46061837
+        + 360.98564736629 * (julianDate - 2451545.0)
+        + 0.000387933 * centuries * centuries
+        - centuries * centuries * centuries / 38710000;
+    return normalizeDegrees(gmst + longitude);
+}
+
+function targetAltitude(target, latitude, longitude, date) {
+    const latRad = latitude * Math.PI / 180;
+    const decRad = target.decDeg * Math.PI / 180;
+    const hourAngle = normalizeDegrees(siderealDegrees(date, longitude) - target.raHours * 15) * Math.PI / 180;
+    const sinAltitude = Math.sin(latRad) * Math.sin(decRad)
+        + Math.cos(latRad) * Math.cos(decRad) * Math.cos(hourAngle);
+    return Math.asin(Math.max(-1, Math.min(1, sinAltitude))) * 180 / Math.PI;
+}
+
+function longestAltitudeRun(samples) {
+    let best = [];
+    let run = [];
+    for (const sample of samples) {
+        if (sample.altitude >= MIN_TARGET_ALTITUDE) {
+            run.push(sample);
+            if (run.length > best.length) best = run.slice();
+        } else {
+            run = [];
+        }
+    }
+    return best;
+}
+
+function findTargetOpportunities(nights, data, location, settings, catalog = TARGET_CATALOG) {
+    const offset = data.utc_offset_seconds || 0;
+    const opportunities = [];
+
+    nights.forEach(night => {
+        const clearHours = night.bestWindow?.clearHours || [];
+        if (!clearHours.length) return;
+
+        catalog.forEach(target => {
+            const samples = clearHours.map(hour => {
+                const date = locationTimeToDate(hour.iso, offset);
+                return {
+                    ...hour,
+                    date,
+                    altitude: targetAltitude(target, location.lat, location.lon, date),
+                };
+            });
+            const run = longestAltitudeRun(samples);
+            if (run.length < settings.minClearHours) return;
+
+            opportunities.push({
+                target,
+                night,
+                start: run[0].date,
+                end: new Date(run[run.length - 1].date.getTime() + 3600000),
+                hours: run.length,
+                maxAltitude: Math.max(...run.map(sample => sample.altitude)),
+                avgCloud: Math.round(run.reduce((sum, sample) => sum + sample.cloud, 0) / run.length),
+            });
+        });
+    });
+
+    return opportunities.sort((a, b) =>
+        b.hours - a.hours ||
+        b.maxAltitude - a.maxAltitude ||
+        a.avgCloud - b.avgCloud
+    );
+}
+
+function formatLocationTime(date, timeZone) {
+    return date.toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: timeZone || undefined,
+    });
+}
+
+function renderTargetPlanner(opportunities, data) {
+    const container = document.getElementById('target-list');
+
+    if (!opportunities.length) {
+        container.innerHTML = '<div class="target-empty">No catalog targets reach 30° altitude during the qualifying clear windows. Try reducing the minimum clear hours or check back after the next forecast update.</div>';
+        return;
+    }
+
+    container.innerHTML = opportunities.slice(0, 6).map(opportunity => {
+        const date = new Date(`${opportunity.night.date}T12:00:00`);
+        const dayName = opportunity.night.dayIndex === 0
+            ? 'Tonight'
+            : opportunity.night.dayIndex === 1
+                ? 'Tomorrow night'
+                : date.toLocaleDateString('en-US', { weekday: 'long' });
+        const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const start = formatLocationTime(opportunity.start, data.timezone);
+        const end = formatLocationTime(opportunity.end, data.timezone);
+
+        return `
+            <article class="target-item">
+                <div class="target-heading">
+                    <div>
+                        <div class="target-name">${escapeHtml(opportunity.target.name)}</div>
+                        <div class="target-id">${escapeHtml(opportunity.target.id)}</div>
+                    </div>
+                    <span class="target-hours">${opportunity.hours}h</span>
+                </div>
+                <div class="target-night">${dayName} · ${dateStr}</div>
+                <div class="target-time">${start}–${end}</div>
+                <div class="target-meta">Max altitude ${Math.round(opportunity.maxAltitude)}° · avg cloud ${opportunity.avgCloud}%</div>
+            </article>
+        `;
+    }).join('');
 }
 
 // ------------------------------------------------------------
@@ -311,14 +526,15 @@ function analyzeClearWindows(data, settings) {
             for (let i = 0; i < times.length; i++) {
                 const t = new Date(times[i]);
                 if (t < windowStart || t > windowEnd) continue;
-                if (d === 0 && t < now) continue;
-                hours.push({ time: t, cloud: clouds[i] });
+                hours.push({ time: t, iso: times[i], cloud: clouds[i] });
             }
+            night.hours = hours;
 
             // Longest run of consecutive clear hours within the window
             let bestRun = [];
             let run = [];
-            for (const h of hours) {
+            const analysisHours = d === 0 ? hours.filter(h => h.time >= now) : hours;
+            for (const h of analysisHours) {
                 if (h.cloud != null && h.cloud <= settings.clearThreshold) {
                     run.push(h);
                     if (run.length > bestRun.length) bestRun = run.slice();
@@ -335,6 +551,7 @@ function analyzeClearWindows(data, settings) {
                     end: new Date(bestRun[bestRun.length - 1].time.getTime() + 3600000),
                     hours: bestRun.length,
                     avgCloud: Math.round(bestRun.reduce((a, h) => a + h.cloud, 0) / bestRun.length),
+                    clearHours: bestRun,
                 };
             }
         }
@@ -564,12 +781,128 @@ function escapeHtml(str) {
 // ------------------------------------------------------------
 // Main load orchestration
 // ------------------------------------------------------------
+function todayInputValue() {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 10);
+}
+
+function renderSessions() {
+    const container = document.getElementById('session-list');
+
+    if (!state.sessions.length) {
+        container.innerHTML = '<div class="session-empty">No saved sessions yet. Plan one above; entries stay in this browser only.</div>';
+        return;
+    }
+
+    container.innerHTML = state.sessions.map((session, index) => {
+        const subSeconds = Number(session.subSeconds) || 0;
+        const subCount = Number(session.subCount) || 0;
+        const totalMinutes = subSeconds * subCount / 60;
+        const integration = totalMinutes >= 60
+            ? `${(totalMinutes / 60).toFixed(1)} h`
+            : `${totalMinutes.toFixed(1)} min`;
+        const notes = session.notes
+            ? `<div class="session-notes">${escapeHtml(session.notes)}</div>`
+            : '';
+
+        return `
+            <article class="session-item">
+                <div class="session-heading">
+                    <div>
+                        <div class="session-target">${escapeHtml(session.target || 'Untitled session')}</div>
+                        <div class="session-meta">${escapeHtml(session.date || '')} · ${escapeHtml(session.filter || 'Other')}</div>
+                    </div>
+                    <button class="session-delete" type="button" data-index="${index}" aria-label="Delete session">Delete</button>
+                </div>
+                <div class="session-integration">${subCount} × ${subSeconds}s · ${integration} total</div>
+                ${notes}
+            </article>
+        `;
+    }).join('');
+
+    container.querySelectorAll('.session-delete').forEach(button => {
+        button.addEventListener('click', () => {
+            state.sessions.splice(Number(button.dataset.index), 1);
+            saveSessions();
+            renderSessions();
+        });
+    });
+}
+
+function initSessionPlanner() {
+    const form = document.getElementById('session-form');
+    const dateInput = document.getElementById('session-date');
+    dateInput.value = todayInputValue();
+    document.getElementById('target-options').innerHTML = TARGET_CATALOG
+        .map(target => `<option value="${escapeHtml(target.name)}"></option>`)
+        .join('');
+
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const target = document.getElementById('session-target').value.trim();
+        const date = dateInput.value;
+        const subSeconds = Number(document.getElementById('session-sub-seconds').value);
+        const subCount = Number(document.getElementById('session-sub-count').value);
+
+        if (!target || !date || !Number.isFinite(subSeconds) || !Number.isFinite(subCount) || subSeconds <= 0 || subCount <= 0) return;
+
+        state.sessions.unshift({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            target,
+            date,
+            filter: document.getElementById('session-filter').value,
+            subSeconds,
+            subCount,
+            notes: document.getElementById('session-notes').value.trim(),
+            createdAt: Date.now(),
+        });
+        saveSessions();
+        renderSessions();
+        form.reset();
+        dateInput.value = todayInputValue();
+    });
+
+    renderSessions();
+}
+
+function applyRedMode() {
+    document.body.classList.toggle('red-mode', state.redMode);
+    const button = document.getElementById('red-mode-btn');
+    button.setAttribute('aria-pressed', String(state.redMode));
+    button.title = state.redMode ? 'Switch to normal colors' : 'Toggle dim red night-vision theme';
+    document.getElementById('red-mode-label').textContent = state.redMode ? 'Normal mode' : 'Red mode';
+}
+
+function initRedMode() {
+    try {
+        state.redMode = localStorage.getItem('astroDashRedMode') === 'true';
+    } catch (e) {}
+    applyRedMode();
+
+    document.getElementById('red-mode-btn').addEventListener('click', () => {
+        state.redMode = !state.redMode;
+        try {
+            localStorage.setItem('astroDashRedMode', String(state.redMode));
+        } catch (e) {}
+        applyRedMode();
+    });
+}
+
 function renderAll() {
     if (!state.weatherData) return;
     const nights = analyzeClearWindows(state.weatherData, state.settings);
     const best = pickBestNight(nights);
+    const opportunities = findTargetOpportunities(
+        nights,
+        state.weatherData,
+        { lat: state.lat, lon: state.lon },
+        state.settings
+    );
     renderForecast(nights, best, state.settings);
+    renderHeatmap(nights, best, state.weatherData);
     renderAstroRecommendation(nights, state.weatherData, best, state.settings);
+    renderTargetPlanner(opportunities, state.weatherData);
 }
 
 function initKnobs() {
@@ -643,8 +976,17 @@ document.getElementById('location-input').addEventListener('keypress', (e) => {
     }
 });
 
+function initPwa() {
+    if (!('serviceWorker' in navigator)) return;
+    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') return;
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
 // Init
 createStarfield();
 initKnobs();
+initRedMode();
+initSessionPlanner();
+initPwa();
 detectLocation();
 loadNews();

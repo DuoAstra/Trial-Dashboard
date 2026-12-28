@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Astro Dashboard — Weather, Clear Skies & News</title>
+    <meta name="theme-color" content="#0a0e1a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
     <link rel="stylesheet" href="styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,6 +31,9 @@
                 </button>
                 <input type="text" id="location-input" class="location-input" placeholder="Or enter a city name…" />
                 <button id="search-btn" class="search-btn">Search</button>
+                <button id="red-mode-btn" class="location-btn" type="button" aria-pressed="false" title="Toggle dim red night-vision theme">
+                    <span>🔴</span> <span id="red-mode-label">Red mode</span>
+                </button>
             </div>
         </div>
     </header>
@@ -80,6 +89,20 @@
             <div class="forecast-grid" id="forecast-grid">
                 <div class="loading-spinner">Loading forecast…</div>
             </div>
+            <details class="heatmap-details" open>
+                <summary>🗓️ Hourly cloud heatmap</summary>
+                <div class="heatmap-scroll">
+                    <div id="heatmap" class="heatmap"></div>
+                </div>
+                <div class="heatmap-legend">
+                    <span><i class="legend-swatch cloud-0"></i>0–20%</span>
+                    <span><i class="legend-swatch cloud-1"></i>21–40%</span>
+                    <span><i class="legend-swatch cloud-2"></i>41–60%</span>
+                    <span><i class="legend-swatch cloud-3"></i>61–80%</span>
+                    <span><i class="legend-swatch cloud-4"></i>81–100%</span>
+                    <span><i class="legend-swatch in-window"></i>Clear window</span>
+                </div>
+            </details>
         </section>
 
         <!-- Clear Outside Card -->
@@ -148,6 +171,61 @@
                     </div>
                 </div>
             </div>
+        </section>
+
+        <section class="card target-card">
+            <div class="card-header">
+                <h2 class="card-title"><span class="card-icon">🎯</span> Narrowband Target Planner</h2>
+                <span class="card-subtitle">Clear windows with target altitude ≥30° · hourly estimates</span>
+            </div>
+            <div id="target-list" class="target-list">
+                <div class="loading-spinner">Planning targets…</div>
+            </div>
+            <p class="target-note">Approximate J2000 coordinates · top 6 opportunities · your coordinates are used in memory only and never saved</p>
+        </section>
+
+        <section class="card session-card">
+            <div class="card-header">
+                <h2 class="card-title"><span class="card-icon">📝</span> Session Planner</h2>
+                <span class="card-subtitle">Local-only observing plans and integration totals</span>
+            </div>
+            <form id="session-form" class="session-form" autocomplete="off">
+                <label class="session-field session-field-wide">
+                    <span>Target</span>
+                    <input id="session-target" type="text" list="target-options" maxlength="100" placeholder="e.g. Rosette Nebula" required>
+                    <datalist id="target-options"></datalist>
+                </label>
+                <label class="session-field">
+                    <span>Date</span>
+                    <input id="session-date" type="date" required>
+                </label>
+                <label class="session-field">
+                    <span>Filter / mode</span>
+                    <select id="session-filter">
+                        <option>Duo-narrowband</option>
+                        <option>Ha</option>
+                        <option>OIII</option>
+                        <option>SII</option>
+                        <option>LRGB</option>
+                        <option>Other</option>
+                    </select>
+                </label>
+                <label class="session-field">
+                    <span>Sub length (seconds)</span>
+                    <input id="session-sub-seconds" type="number" min="1" step="1" value="180" required>
+                </label>
+                <label class="session-field">
+                    <span>Sub count</span>
+                    <input id="session-sub-count" type="number" min="1" step="1" value="40" required>
+                </label>
+                <label class="session-field session-field-wide">
+                    <span>Notes <em>optional</em></span>
+                    <textarea id="session-notes" rows="2" maxlength="500" placeholder="Guiding, seeing, equipment notes…"></textarea>
+                </label>
+                <button class="search-btn session-save" type="submit">Save session</button>
+            </form>
+            <div id="session-list" class="session-list"></div>
+            <p class="session-privacy">Saved only in this browser’s localStorage · no location field · nothing is uploaded</p>
         </section>
 
         <!-- Astronomy News Card -->
