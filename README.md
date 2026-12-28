@@ -1,2 +1,101 @@
-# Trial-Dashboard
-An initial dashboard to test the principle 
+# 🔭 Astro Dashboard
+
+A beautiful, dark-themed dashboard for astrophotography planning. Get today's weather, a 7-day clear skies forecast, the next best night for astrophotography, and a summary of key global news — all in one place.
+
+## Features
+
+| Feature | Description |
+|---------|-------------|
+| 🌤️ **Today's Weather** | Current temperature, conditions, humidity, wind, cloud cover, precipitation, and UV index |
+| ☁️ **Clear Skies Forecast** | 7-day night-time cloud cover forecast with color-coded ratings (Excellent / Good / Fair / Poor) |
+| 🌌 **Astrophotography Outlook** | Automatically calculates the next best night for astrophotography based on cloud cover and moon phase, with the message: *"Next clear night for astrophotography should be…"* |
+| 📰 **Global News** | Latest headlines from BBC World, Reuters, AP News, NPR, and Al Jazeera |
+
+## Live Demo
+
+Once deployed via GitHub Pages, your dashboard will be available at:
+`https://<your-username>.github.io/Trial-Dashboard/`
+
+## Setup
+
+### Option 1: GitHub Pages (Recommended)
+
+1. Go to your repository **Settings** → **Pages**
+2. Under **Source**, select **Deploy from a branch**
+3. Select the `main` branch and `/ (root)` folder
+4. Click **Save**
+5. Your dashboard will be live at `https://<your-username>.github.io/Trial-Dashboard/` in a few minutes
+
+### Option 2: Local Development
+
+Simply open `index.html` in any modern web browser. No build step or dependencies required.
+
+```bash
+# Clone the repo
+git clone https://github.com/DuoAstra/Trial-Dashboard.git
+cd Trial-Dashboard
+
+# Open in browser (macOS)
+open index.html
+
+# Or (Linux)
+xdg-open index.html
+
+# Or (Windows)
+start index.html
+```
+
+## How It Works
+
+### Weather Data
+Powered by [Open-Meteo](https://open-meteo.com/) — a free, open-source weather API that requires no API key. Provides current conditions and 7-day hourly forecasts.
+
+### Clear Skies Forecast
+Analyzes hourly cloud cover data during night hours (9 PM – 4 AM) for each of the next 7 days. Nights are rated:
+- **Excellent** (0–10% cloud cover) — pristine dark skies
+- **Good** (11–30%) — minor cloud interference
+- **Fair** (31–60%) — partial cloud cover
+- **Poor** (61–100%) — mostly cloudy
+
+### Astrophotography Night Prediction
+Combines cloud cover forecasts with moon phase calculations to find the optimal night. The algorithm scores each night based on:
+- **Cloud cover** (primary factor — lower is better)
+- **Moon illumination** (secondary factor — less moon = darker skies = better for deep-sky objects)
+
+### Moon Phase
+Calculated using the synodic month (29.53 days) from a known new moon reference point (January 6, 2000).
+
+### News Feed
+Aggregates top stories from multiple RSS feeds via the [rss2json](https://rss2json.com/) API:
+- BBC World News
+- Reuters World
+- AP Top News
+- NPR News
+- Al Jazeera
+
+## Project Structure
+
+```
+Trial-Dashboard/
+├── index.html      # Main HTML structure
+├── styles.css      # Dark theme styling with animated starfield
+├── app.js          # All logic: weather, forecast, astro calc, news
+└── README.md       # This file
+```
+
+## Technologies
+
+- **HTML5** — Semantic markup
+- **CSS3** — Custom properties, Grid, Flexbox, animations
+- **Vanilla JavaScript** — No frameworks, no build step
+- **Open-Meteo API** — Weather data (free, no key)
+- **BigDataCloud API** — Reverse geocoding (free, no key)
+- **rss2json API** — RSS feed parsing (free tier)
+
+## Browser Support
+
+Works in all modern browsers (Chrome, Firefox, Safari, Edge). Requires JavaScript enabled.
+
+## License
+
+MIT — feel free to use and modify for your own astrophotography planning.
