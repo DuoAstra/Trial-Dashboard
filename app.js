@@ -29,6 +29,7 @@ const state = {
     settings: loadSettings(),
     redMode: false,
     sessions: loadSessions(),
+    targetOpportunities: [],
 };
 
 function loadSettings() {
@@ -422,18 +423,114 @@ function getMoonPhase(date) {
 }
 
 const TARGET_CATALOG = [
-    { name: 'Rosette Nebula', id: 'NGC 2237', raHours: 6.5625, decDeg: 4.998 },
-    { name: 'California Nebula', id: 'NGC 1499', raHours: 4.0117, decDeg: 36.422 },
-    { name: 'Heart Nebula', id: 'IC 1805', raHours: 2.545, decDeg: 61.44 },
-    { name: 'Soul Nebula', id: 'IC 1848', raHours: 2.8567, decDeg: 60.42 },
-    { name: 'Horsehead Nebula', id: 'Barnard 33', raHours: 5.683, decDeg: -2.458 },
-    { name: 'Orion Nebula', id: 'M42', raHours: 5.588, decDeg: -5.391 },
-    { name: 'Veil Nebula', id: 'NGC 6960/6992', raHours: 20.85, decDeg: 31.0 },
-    { name: 'North America Nebula', id: 'NGC 7000', raHours: 20.98, decDeg: 44.53 },
-    { name: 'Crescent Nebula', id: 'NGC 6888', raHours: 20.201, decDeg: 38.36 },
-    { name: 'Lagoon Nebula', id: 'M8', raHours: 18.061, decDeg: -24.387 },
-    { name: 'Eagle Nebula', id: 'M16', raHours: 18.313, decDeg: -13.83 },
-    { name: 'Flaming Star Nebula', id: 'IC 405', raHours: 5.272, decDeg: 34.157 },
+    {
+        name: 'Rosette Nebula', id: 'NGC 2237', raHours: 6.5625, decDeg: 4.998,
+        key: 'rosette', image: 'assets/nebulae/rosette.jpg',
+        imageTitle: 'Rosette Nebula Captured with DECam',
+        imageNote: 'DECam optical image · processed color',
+        imageCredit: 'CTIO/NOIRLab/DOE/NSF/AURA · Image Processing: T.A. Rector (University of Alaska Anchorage/NSF NOIRLab), D. de Martin & M. Zamani (NSF NOIRLab)',
+        imageSource: 'https://noirlab.edu/public/images/noirlab2424a/',
+        imageLicense: 'CC BY 4.0', imageLicenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    },
+    {
+        name: 'California Nebula', id: 'NGC 1499', raHours: 4.0117, decDeg: 36.422,
+        key: 'california', image: 'assets/nebulae/california.jpg',
+        imageTitle: 'Menkhib and the California Nebula (WISE)',
+        imageNote: 'WISE infrared image · representative color',
+        imageCredit: 'NASA/JPL-Caltech/UCLA',
+        imageSource: 'https://science.nasa.gov/photojournal/menkhib-and-the-california-nebula/',
+        imageLicense: 'NASA image-use guidelines', imageLicenseUrl: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+    },
+    {
+        name: 'Heart Nebula', id: 'IC 1805', raHours: 2.545, decDeg: 61.44,
+        key: 'heart', image: 'assets/nebulae/heart.jpg',
+        imageTitle: 'Heart and Soul (WISE)',
+        imageNote: 'WISE infrared mosaic · Heart is on the right · representative color',
+        imageCredit: 'NASA/JPL-Caltech/UCLA',
+        imageSource: 'https://science.nasa.gov/photojournal/heart-and-soul/',
+        imageLicense: 'NASA image-use guidelines', imageLicenseUrl: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+    },
+    {
+        name: 'Soul Nebula', id: 'IC 1848', raHours: 2.8567, decDeg: 60.42,
+        key: 'soul', image: 'assets/nebulae/soul.jpg',
+        imageTitle: 'Soul Nebula (WISE)',
+        imageNote: 'WISE infrared image · representative color',
+        imageCredit: 'NASA/JPL-Caltech/UCLA',
+        imageSource: 'https://science.nasa.gov/photojournal/soul-nebula/',
+        imageLicense: 'NASA image-use guidelines', imageLicenseUrl: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+    },
+    {
+        name: 'Horsehead Nebula', id: 'Barnard 33', raHours: 5.683, decDeg: -2.458,
+        key: 'horsehead', image: 'assets/nebulae/horsehead.jpg',
+        imageTitle: 'New infrared view of the Horsehead Nebula',
+        imageNote: 'Hubble infrared image · processed color',
+        imageCredit: 'NASA, ESA, and the Hubble Heritage Team (AURA/STScI)',
+        imageSource: 'https://esahubble.org/images/heic1307a/',
+        imageLicense: 'CC BY 4.0 · ESA/Hubble', imageLicenseUrl: 'https://esahubble.org/copyright/',
+    },
+    {
+        name: 'Orion Nebula', id: 'M42', raHours: 5.588, decDeg: -5.391,
+        key: 'orion', image: 'assets/nebulae/orion.jpg',
+        imageTitle: "Hubble's sharpest view of the Orion Nebula",
+        imageNote: 'Hubble optical mosaic · processed color',
+        imageCredit: 'NASA, ESA, M. Robberto ( Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team',
+        imageSource: 'https://esahubble.org/images/heic0601a/',
+        imageLicense: 'CC BY 4.0 · ESA/Hubble', imageLicenseUrl: 'https://esahubble.org/copyright/',
+    },
+    {
+        name: 'Veil Nebula', id: 'NGC 6960/6992', raHours: 20.85, decDeg: 31.0,
+        key: 'veil', image: 'assets/nebulae/veil.jpg',
+        imageTitle: 'Return to the Veil Nebula',
+        imageNote: 'Hubble optical image · processed color',
+        imageCredit: 'ESA/Hubble & NASA, Z. Levay',
+        imageSource: 'https://esahubble.org/images/potw2113a/',
+        imageLicense: 'CC BY 4.0 · ESA/Hubble', imageLicenseUrl: 'https://esahubble.org/copyright/',
+    },
+    {
+        name: 'North America Nebula', id: 'NGC 7000', raHours: 20.98, decDeg: 44.53,
+        key: 'north-america', image: 'assets/nebulae/north-america.jpg',
+        imageTitle: 'North America Nebula in Different Lights',
+        imageNote: 'Digitized Sky Survey visible light + Spitzer infrared · representative color',
+        imageCredit: 'NASA/JPL-Caltech',
+        imageSource: 'https://science.nasa.gov/photojournal/north-america-nebula-in-different-lights/',
+        imageLicense: 'NASA image-use guidelines', imageLicenseUrl: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+    },
+    {
+        name: 'Crescent Nebula', id: 'NGC 6888', raHours: 20.201, decDeg: 38.36,
+        key: 'crescent', image: 'assets/nebulae/crescent.jpg',
+        imageTitle: 'Mgławica Półksiężyc NGC 6888',
+        imageNote: 'Ground-based astrophotograph · processed color',
+        imageCredit: 'Wojciech Mazur',
+        imageSource: 'https://commons.wikimedia.org/wiki/File:Mg%C5%82awica_P%C3%B3%C5%82ksi%C4%99%C5%BCyc_NGC_6888.jpg',
+        imageLicense: 'CC BY 4.0', imageLicenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    },
+    {
+        name: 'Lagoon Nebula', id: 'M8', raHours: 18.061, decDeg: -24.387,
+        key: 'lagoon', image: 'assets/nebulae/lagoon.jpg',
+        imageTitle: "Hubble's 28th birthday picture: The Lagoon Nebula",
+        imageNote: 'Hubble optical image · processed color',
+        imageCredit: 'NASA, ESA, STScI',
+        imageSource: 'https://esahubble.org/images/heic1808a/',
+        imageLicense: 'CC BY 4.0 · ESA/Hubble', imageLicenseUrl: 'https://esahubble.org/copyright/',
+    },
+    {
+        name: 'Eagle Nebula', id: 'M16', raHours: 18.313, decDeg: -13.83,
+        key: 'eagle', image: 'assets/nebulae/eagle.jpg',
+        imageTitle: 'New view of the Pillars of Creation — visible',
+        imageNote: 'Hubble visible-light image · Pillars of Creation within M16',
+        imageCredit: 'NASA, ESA/Hubble and the Hubble Heritage Team',
+        imageSource: 'https://esahubble.org/images/heic1501a/',
+        imageLicense: 'CC BY 4.0 · ESA/Hubble', imageLicenseUrl: 'https://esahubble.org/copyright/',
+    },
+    {
+        name: 'Flaming Star Nebula', id: 'IC 405', raHours: 5.272, decDeg: 34.157,
+        key: 'flaming-star', image: 'assets/nebulae/flaming-star.jpg',
+        imageTitle: 'WISE Catches a Runaway Star in Flames',
+        imageNote: 'WISE infrared image · representative color',
+        imageCredit: 'NASA/JPL-Caltech/UCLA',
+        imageSource: 'https://science.nasa.gov/photojournal/wise-catches-a-runaway-star-in-flames/',
+        imageLicense: 'NASA image-use guidelines', imageLicenseUrl: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+    },
 ];
 
 const MIN_TARGET_ALTITUDE = 30;
@@ -514,6 +611,7 @@ function findTargetOpportunities(nights, data, location, settings, catalog = TAR
                 minVotes: window.minVotes,
                 maxVotes: window.maxVotes,
                 modelCount: window.modelCount,
+                timezone: data.timezone,
             });
         });
     });
@@ -539,13 +637,14 @@ function formatLocationTime(date, timeZone) {
 
 function renderTargetPlanner(opportunities, data) {
     const container = document.getElementById('target-list');
+    state.targetOpportunities = opportunities.slice(0, 6);
 
     if (!opportunities.length) {
         container.innerHTML = '<div class="target-empty">No catalog targets reach 30° altitude during the confident or possible windows. Try reducing the minimum clear hours or check back after the next forecast update.</div>';
         return;
     }
 
-    container.innerHTML = opportunities.slice(0, 6).map(opportunity => {
+    container.innerHTML = state.targetOpportunities.map((opportunity, index) => {
         const date = new Date(`${opportunity.night.date}T12:00:00`);
         const dayName = opportunity.night.dayIndex === 0
             ? 'Tonight'
@@ -574,6 +673,9 @@ function renderTargetPlanner(opportunities, data) {
                 <div class="target-night">${dayName} · ${dateStr}</div>
                 <div class="target-time">${start}–${end}</div>
                 <div class="target-meta"><span class="target-confidence ${opportunity.confidence}">${confidenceLabel}</span> · ${formatAgreement(opportunity)} · max altitude ${Math.round(opportunity.maxAltitude)}° · median cloud ${opportunity.avgCloud}%</div>
+                <div class="target-actions">
+                    <button class="target-view-button" type="button" data-nebula-target="${escapeHtml(opportunity.target.key)}" data-opportunity-index="${index}" aria-label="Open 3D view of ${escapeHtml(opportunity.target.name)}">✦ Explore 3D</button>
+                </div>
             </article>
         `;
     }).join('');
@@ -1027,6 +1129,42 @@ function initSessionPlanner() {
     renderSessions();
 }
 
+function useTargetInSession(target, opportunity) {
+    if (!target) return;
+    const targetInput = document.getElementById('session-target');
+    const dateInput = document.getElementById('session-date');
+    const notesInput = document.getElementById('session-notes');
+    targetInput.value = target.name;
+    dateInput.value = opportunity?.night?.date || todayInputValue();
+    document.getElementById('session-filter').value = 'Duo-narrowband';
+    if (opportunity && !notesInput.value.trim()) {
+        const start = formatLocationTime(opportunity.start, opportunity.timezone);
+        const end = formatLocationTime(opportunity.end, opportunity.timezone);
+        const confidenceLabel = opportunity.confidence === 'possible'
+            ? 'Possible'
+            : opportunity.confidence === 'legacy'
+                ? 'Single-source estimate'
+                : 'Clear';
+        notesInput.value = `${confidenceLabel} window ${start}–${end} · ${opportunity.hours}h · max altitude ${Math.round(opportunity.maxAltitude)}° · ${formatAgreement(opportunity)}`;
+    }
+    const form = document.getElementById('session-form');
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    form.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    targetInput.focus({ preventScroll: true });
+}
+
+function initTargetViewer() {
+    if (!window.NebulaViewer) return;
+    window.NebulaViewer.init({
+        targets: TARGET_CATALOG,
+        getOpportunity: (key, index) => {
+            const opportunity = state.targetOpportunities[index];
+            return opportunity && opportunity.target.key === key ? opportunity : null;
+        },
+        onUseInSession: useTargetInSession,
+    });
+}
+
 function applyRedMode() {
     document.body.classList.toggle('red-mode', state.redMode);
     const button = document.getElementById('red-mode-btn');
@@ -1148,6 +1286,7 @@ createStarfield();
 initSettings();
 initRedMode();
 initSessionPlanner();
+initTargetViewer();
 initPwa();
 detectLocation();
 loadNews();

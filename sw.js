@@ -1,13 +1,27 @@
-const CACHE_NAME = 'astro-dashboard-trial-v2';
+const CACHE_NAME = 'astro-dashboard-trial-v3';
 const CACHE_PREFIX = 'astro-dashboard-';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './nebula-viewer.js',
   './manifest.webmanifest',
+  './CREDITS.md',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './assets/nebulae/rosette.jpg',
+  './assets/nebulae/california.jpg',
+  './assets/nebulae/heart.jpg',
+  './assets/nebulae/soul.jpg',
+  './assets/nebulae/horsehead.jpg',
+  './assets/nebulae/orion.jpg',
+  './assets/nebulae/veil.jpg',
+  './assets/nebulae/north-america.jpg',
+  './assets/nebulae/crescent.jpg',
+  './assets/nebulae/lagoon.jpg',
+  './assets/nebulae/eagle.jpg',
+  './assets/nebulae/flaming-star.jpg'
 ];
 
 self.addEventListener('install', event => {
