@@ -7,15 +7,15 @@ A beautiful, dark-themed dashboard for astrophotography planning. Get today's we
 | Feature | Description |
 |---------|-------------|
 | 🌤️ **Today's Weather** | Current temperature, conditions, humidity, wind, cloud cover, precipitation, and UV index |
-| ☁️ **Clear Window Forecast** | 7-night forecast built on the **same metric as the recommendation**: each night's longest clear stretch (sunset → 2 AM by default), with hours, color-coded ratings, and a ⭐ on the recommended night. Hover any row for exact window times |
+| ☁️ **Clear Window Forecast** | 7-night forecast built on **six-model agreement**: confident windows require at least 4/6 models throughout, while lower-support windows are labeled **Possible**. Includes quality ratings, a ⭐ on the recommended night, and exact agreement/times on hover |
 | 🔭 **Clear Outside** | The official [Clear Outside](https://clearoutside.com) forecast image for your location — detailed hourly astro data (cloud layers, visibility, dew risk, wind). The embed covers **~48 hours**; click through for their full 7-day interactive forecast |
-| 🌌 **Astrophotography Outlook** | Picks the next night with a **≥2-hour clear window between sunset and 2 AM** (longest window wins, then clearest skies, then least moonlight) and states the exact window times. If no night qualifies, says so and shows a consolation APOD image + links to the APOD, JWST & Roman galleries |
-| 🗓️ **Hourly Heatmap** | Seven nights of hourly cloud cover in a scrollable grid, with past hours dimmed and qualifying clear windows outlined |
-| 🎯 **Narrowband Target Planner** | Ranks popular emission-nebula targets by their usable clear windows, hourly altitude (≥30°), and cloud cover — no moon weighting |
+| 🌌 **Astrophotography Outlook** | Three explicit states: **Confident** (≥4/6 models agree throughout), **Possible** (only some models suggest a window, with exact agreement and a Clear Outside cross-check), or **None** (no model qualifies, with the APOD consolation treat) |
+| 🗓️ **Hourly Heatmap** | Seven nights of median hourly cloud cover, with past hours dimmed, confident windows outlined in cyan, possible windows in amber, and per-hour model votes on hover |
+| 🎯 **Narrowband Target Planner** | Ranks popular emission-nebula targets by confidence, usable clear windows, hourly altitude (≥30°), and median cloud cover — no moon weighting |
 | 🔴 **Red Night Mode** | A persistent, dim-red theme for preserving dark adaptation, including dimmed forecast images and heatmap colors |
 | 📝 **Session Planner** | Save target, date, filter, sub-exposure length/count and notes locally, with automatic total-integration calculations and deletion |
 | 📱 **Field PWA** | Installable standalone app with generated icons, larger touch targets and an offline static shell; API data remains network-only |
-| ⚙️ **Tweakable Knobs** | A collapsible settings panel to adjust the clear threshold (% cloud), minimum clear hours, and window end hour — saved in `localStorage` and applied live |
+| ⚙️ **Forecast Settings** | A collapsible panel inside the Clear Window Forecast card for clear threshold, minimum clear hours and window end hour — saved in `localStorage` and applied live |
 | 🔭 **Astronomy News** | Latest headlines from NASA Universe, Space.com, and Universe Today — popular astronomy and space news, not academic journals |
 
 ## Deployment
@@ -55,32 +55,37 @@ start index.html
 ## How It Works
 
 ### Weather Data
-Powered by [Open-Meteo](https://open-meteo.com/) — a free, open-source weather API that requires no API key. Provides current conditions and 7-day hourly forecasts.
+Powered by [Open-Meteo](https://open-meteo.com/) — a free, open-source weather API that requires no API key. In addition to current conditions, the dashboard requests six models: **NOAA GFS, ECMWF IFS, DWD ICON, UK Met Office, MET Norway and Environment Canada GEM**. Each model’s hourly cloud value is retained for voting; the median is used for display, and daily sunrise/sunset/UV values are normalized across the models.
+
+Clear Outside independently states that it statistically combines several providers. Its forecasts can therefore legitimately disagree with any individual model or median. The dashboard shows model agreement explicitly and links to Clear Outside for cross-checking rather than claiming the sources are identical.
 
 ### Clear Window Forecast
-Uses the **same clear-window analysis as the recommendation**, so the card and the "next clear night" message can never disagree. Each row shows the night's longest run of consecutive clear hours within the sunset → 2 AM window (bar length ∝ hours, 6h = full bar), a rating, and a ⭐ on the recommended night. Hover a row for the exact window times and average cloud cover. Nights whose best clear run is shorter than the minimum show e.g. "1h max" so it's clear why they weren't picked.
+Uses the **same confidence analysis as the recommendation**. A model hour votes “clear” when its cloud cover is at or below the configured threshold. A **confident** window requires at least **4/6 models to agree throughout**; a **possible** window uses the strongest lower agreement level that still meets the minimum duration. Rows show quality ratings or **Possible**, with a ⭐ only on the confident recommendation. Hover for exact agreement, window times and median cloud cover. The morning cutoff is **exclusive**: a 2 AM setting cannot include the 02:00–03:00 hour.
 
 ### Clear Outside Embed
 Displays the official [Clear Outside](https://clearoutside.com) forecast image (`forecast_image_large/{lat}/{lon}/forecast.png`, coordinates rounded to 2 decimal places), which refreshes hourly. **The embed image only covers ~48 hours** (verified against the live image) — for the 7-night outlook use the Clear Window Forecast card, and click the image to open Clear Outside's full 7-day interactive forecast (which adds seeing, transparency and darkness rows). Clear Outside offers no public JSON API, so this is an embedded image — the automatic calculations on this dashboard are powered by Open-Meteo.
 
 ### Astrophotography Night Prediction
-Each night is scanned for the longest run of consecutive hours with cloud cover **≤ 30%** within the **sunset → 2 AM** window. A night only qualifies if it contains a clear window of **at least 2 consecutive hours**. The recommended night is the qualifying night with the **longest clear window** (ties broken by lower average cloud cover, then less moonlight), and the message states the exact window times and average cloud cover within the window.
+The recommendation has three explicit states:
+- **Confident:** at least **4/6 models agree throughout** a qualifying window. The message states the exact times, median cloud cover and agreement level. Windows are ranked by duration, agreement, then median cloud cover; moon phase does not affect ranking.
+- **Possible:** no confident window exists, but some models support a qualifying window. The dashboard says **“Some sources suggest a chance of clear skies”**, shows the strongest sustained agreement level and marks it low confidence with a Clear Outside cross-check link.
+- **None:** no model supports a qualifying window. Only this state shows the consolation treat: a recent **APOD** image plus links to APOD, James Webb and Nancy Grace Roman galleries.
 
-If **no night** in the next 7 qualifies, the dashboard reports that no clear skies are coming up and shows a consolation treat: a recent **APOD** image (fetched via NASA's APOD RSS feed through rss2json) plus links to the APOD page, the **James Webb** image gallery, and the **Nancy Grace Roman** image gallery.
+Every reported window has one minimum agreement level throughout; the dashboard does not combine hours with wildly different support into a vague range. Legacy single-source data is labeled as an estimate rather than consensus.
 
-### Tweakable Knobs
-The **⚙️ Tweak forecast knobs** panel (in the Astrophotography Outlook card) adjusts the thresholds live — the forecast card and recommendation recompute instantly, and settings persist in `localStorage`:
-- **Clear threshold** (default `30`) — max cloud cover % for an hour to count as clear
-- **Min clear hours** (default `2`) — minimum consecutive clear hours required
-- **Window ends** (default `2`) — the window runs from sunset until this AM hour
+### Forecast Settings
+The **⚙️ Forecast settings** panel is inside the **Clear Window Forecast** card, next to the forecast and heatmap it controls. Changes recompute all confidence states instantly and persist in `localStorage`:
+- **Clear threshold** (default `30`) — max cloud cover % for a model hour to vote clear
+- **Min clear hours** (default `2`) — minimum consecutive hours required
+- **Window ends** (default `2`) — exclusive AM cutoff; the window runs from sunset until this hour
 
-"Reset defaults" restores the defaults. Defaults live in `DEFAULT_SETTINGS` in `app.js`.
+"Reset defaults" restores the defaults. Defaults and the consensus requirement live in `DEFAULT_SETTINGS`, `WEATHER_MODELS` and `CONSENSUS_VOTES` in `app.js`.
 
 ### Hourly Heatmap
-Uses the same hourly samples and settings as the clear-window analysis. Columns are ordered from evening through the morning cutoff, cells show cloud-cover percentages, past hours on the current night are dimmed, and the qualifying clear windows are outlined. The grid scrolls horizontally on small screens.
+Uses the same hourly samples and confidence analysis as the recommendation. Columns are ordered from evening through the exclusive morning cutoff, cells show median cloud-cover percentages, and past hours on the current night are dimmed. Confident windows have cyan outlines; possible windows have amber dashed outlines. Hovering a cell shows its model vote count, model-cloud median and window agreement. The grid scrolls horizontally on small screens.
 
 ### Narrowband Target Planner
-Ships with a small catalog of popular emission-nebula targets and approximate J2000 coordinates. For each qualifying clear hour it computes local sidereal time and target altitude from the current in-memory latitude/longitude. Only runs at or above **30° altitude** that also meet the configured minimum clear-hour count are ranked. Results are sorted by usable hours, maximum altitude, then average cloud cover; moon illumination is not used. The top six opportunities are shown with location-local times.
+Ships with a small catalog of popular emission-nebula targets and approximate J2000 coordinates. For each confident or possible clear hour it computes local sidereal time and target altitude from the current in-memory latitude/longitude. Only runs at or above **30° altitude** that also meet the configured minimum clear-hour count are ranked. Confident opportunities appear first, followed by possible opportunities with amber styling and exact agreement labels. Moon illumination is not used. The top six opportunities are shown with location-local times.
 
 ### Red Night Mode
 The header toggle applies a dim-red theme and reduces the brightness of images and heatmap colors. The preference is stored under `astroDashRedMode` in `localStorage`; it contains no location data.
@@ -92,7 +97,7 @@ Stores target, date, filter/mode, sub-exposure seconds, sub count, notes and a c
 `manifest.webmanifest`, generated 192/512 PNG icons and `sw.js` make the dashboard installable. The service worker uses network-first loading for same-origin static assets and falls back to the cached app shell offline. Cross-origin weather, news and image requests are not cached. Cache cleanup is limited to this app’s `astro-dashboard-` prefix. Service workers require HTTPS or localhost; bump `CACHE_NAME` in `sw.js` when changing the cached shell.
 
 ### Privacy & Local Storage
-There is **no saved-locations feature and no location history**. Current coordinates are used in memory for forecasts and target-altitude calculations. As before, optional browser geolocation and city search send coordinates to the relevant weather/geocoding providers, and the resolved city name is displayed; the dashboard does not publish a home address. Only forecast knobs, the red-mode preference and location-free session entries are persisted in `localStorage`.
+There is **no saved-locations feature and no location history**. Current coordinates are used in memory for forecasts and target-altitude calculations. As before, optional browser geolocation and city search send coordinates to the relevant weather/geocoding providers, and the resolved city name is displayed; the dashboard does not publish a home address. Only forecast settings, the red-mode preference and location-free session entries are persisted in `localStorage`.
 
 ### Moon Phase
 Calculated using the synodic month (29.53 days) from a known new moon reference point (January 6, 2000).
@@ -123,7 +128,7 @@ Trial-Dashboard/
 - **CSS3** — Custom properties, Grid, Flexbox, animations
 - **Vanilla JavaScript** — No frameworks, no build step
 - **PWA / Service Worker** — Installable app and same-origin offline shell
-- **localStorage** — Forecast knobs, red-mode preference and location-free sessions
+- **localStorage** — Forecast settings, red-mode preference and location-free sessions
 - **Open-Meteo API** — Weather data (free, no key)
 - **Clear Outside** — Official embeddable astro forecast image (updated hourly)
 - **BigDataCloud API** — Reverse geocoding (free, no key)
