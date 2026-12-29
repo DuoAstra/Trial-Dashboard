@@ -1,6 +1,6 @@
 (() => {
-    const DEPTH_RESOLUTION = 160;
-    const MESH_SEGMENTS = 72;
+    const POINT_RESOLUTION = 180;
+    const MAX_POINTS = 18000;
     const DEFAULT_DEPTH = 85;
     const MIN_ZOOM = 0.65;
     const MAX_ZOOM = 2.5;
@@ -20,10 +20,9 @@
         image: null,
         gl: null,
         program: null,
-        texture: null,
         buffers: null,
         locations: null,
-        indexCount: 0,
+        pointCount: 0,
         aspect: 1,
         baseDistance: 4,
         rotationX: -0.18,
@@ -90,13 +89,13 @@
     function renderGallery() {
         if (!elements.gallery) return;
         elements.gallery.innerHTML = viewer.targets.map(target => `
-            <button class="nebula-tile" type="button" data-nebula-target="${escapeHtml(target.key)}" aria-label="Open image-derived 3D view of ${escapeHtml(target.name)}">
+            <button class="nebula-tile" type="button" data-nebula-target="${escapeHtml(target.key)}" aria-label="Open dot-colour hologram of ${escapeHtml(target.name)}">
                 <img src="${escapeHtml(target.image)}" alt="" loading="lazy" decoding="async">
                 <span class="nebula-tile-shade" aria-hidden="true"></span>
                 <span class="nebula-tile-content">
                     <span class="nebula-tile-name">${escapeHtml(target.name)}</span>
                     <span class="nebula-tile-id">${escapeHtml(target.id)}</span>
-                    <span class="nebula-tile-cta">✦ 3D relief</span>
+                    <span class="nebula-tile-cta">✦ Dot hologram</span>
                 </span>
             </button>
         `).join('');
@@ -225,7 +224,7 @@
         document.body.classList.add('viewer-open');
         document.body.style.overflow = 'hidden';
         elements.nebulaViewerTitle.textContent = target.name;
-        elements.nebulaViewerSubtitle.textContent = `${target.id} · interactive image relief`;
+        elements.nebulaViewerSubtitle.textContent = `${target.id} · interactive dot-colour hologram`;
         elements.window.textContent = formatOpportunity(opportunity);
         elements.imageNote.textContent = [target.imageTitle, target.imageNote].filter(Boolean).join(' · ');
         elements.creditLink.textContent = target.imageCredit || 'Image credit';
@@ -241,7 +240,7 @@
         elements.fallback.hidden = false;
         elements.canvas.hidden = true;
         elements.loading.hidden = false;
-        elements.loading.textContent = 'Building image-derived relief…';
+        elements.loading.textContent = 'Sampling image colours into dots…';
         updateModeButtons();
         elements.closeButton.focus({ preventScroll: true });
 
@@ -288,7 +287,7 @@
         elements.canvas.hidden = true;
         elements.fallback.hidden = false;
         elements.loading.hidden = true;
-        elements.status.textContent = message || '3D is unavailable in this browser. Showing the original 2D image.';
+        elements.status.textContent = message || 'The hologram is unavailable in this browser. Showing the original 2D image.';
         updateModeButtons();
     }
 
@@ -307,11 +306,11 @@
                 elements.fallback.hidden = false;
                 elements.canvas.hidden = true;
                 elements.loading.hidden = false;
-                elements.loading.textContent = 'Building image-derived relief…';
+                elements.loading.textContent = 'Sampling image colours into dots…';
                 updateModeButtons();
             }
         } else {
-            showFallback('Showing the original 2D image. Select “Show 3D relief” to return.');
+            showFallback('Showing the original 2D image. Select “Show dot hologram” to return.');
         }
     }
 
@@ -319,7 +318,7 @@
         if (!elements.mode) return;
         const is2d = viewer.mode === '2d';
         const hasGL = Boolean(viewer.gl && viewer.program);
-        elements.mode.textContent = is2d ? 'Show 3D relief' : '2D image';
+        elements.mode.textContent = is2d ? 'Show dot hologram' : '2D image';
         elements.mode.setAttribute('aria-pressed', String(is2d));
         elements.depth.disabled = is2d || !hasGL;
         elements.rotate.disabled = is2d || !hasGL || viewer.reducedMotion;
@@ -488,40 +487,40 @@
     function createProgram(gl) {
         const vertexSource = `
             attribute vec3 aPosition;
-            attribute vec3 aNormal;
-            attribute vec2 aUv;
+            attribute vec3 aColor;
+            attribute float aAlpha;
+            attribute float aSize;
             uniform mat4 uProjection;
             uniform mat4 uView;
             uniform mat4 uModel;
             uniform float uDepthScale;
-            varying vec2 vUv;
-            varying vec3 vNormal;
+            uniform float uReferenceDistance;
+            uniform float uPixelRatio;
+            varying vec3 vColor;
+            varying float vAlpha;
             void main() {
                 vec3 position = aPosition;
                 position.z *= uDepthScale;
-                vec4 world = uModel * vec4(position, 1.0);
-                gl_Position = uProjection * uView * world;
-                vUv = aUv;
-                vNormal = normalize((uModel * vec4(aNormal, 0.0)).xyz);
+                vec4 viewPosition = uView * uModel * vec4(position, 1.0);
+                gl_Position = uProjection * viewPosition;
+                float perspective = uReferenceDistance / max(0.5, -viewPosition.z);
+                gl_PointSize = clamp(aSize * uPixelRatio * perspective, 1.0, 9.0);
+                vColor = aColor;
+                vAlpha = aAlpha;
             }
         `;
         const fragmentSource = `
             precision mediump float;
-            uniform sampler2D uTexture;
-            varying vec2 vUv;
-            varying vec3 vNormal;
+            varying vec3 vColor;
+            varying float vAlpha;
             void main() {
-                vec4 texel = texture2D(uTexture, vUv);
-                vec2 centered = (vUv - 0.5) * 2.0;
-                float edge = smoothstep(0.0, 0.075, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
-                float corners = 1.0 - smoothstep(0.78, 1.32, length(centered * vec2(0.82, 0.92)));
-                vec3 normal = normalize(vNormal);
-                if (!gl_FrontFacing) normal = -normal;
-                float diffuse = max(dot(normal, normalize(vec3(-0.35, 0.55, 1.0))), 0.0);
-                float light = 0.74 + diffuse * 0.26;
-                float alpha = texel.a * edge * corners;
-                if (alpha < 0.015) discard;
-                gl_FragColor = vec4(texel.rgb * light, alpha);
+                vec2 point = gl_PointCoord - vec2(0.5);
+                float radius = length(point);
+                if (radius > 0.5) discard;
+                float glow = 1.0 - smoothstep(0.08, 0.5, radius);
+                float core = 1.0 - smoothstep(0.0, 0.16, radius);
+                vec3 color = vColor * (0.72 + 0.55 * core) + vec3(0.04, 0.08, 0.14) * glow;
+                gl_FragColor = vec4(color, vAlpha * glow);
             }
         `;
         const vertex = createShader(gl, gl.VERTEX_SHADER, vertexSource);
@@ -540,7 +539,7 @@
         return program;
     }
 
-    function blurDepth(source, width, height) {
+    function blurLuminance(source, width, height) {
         const temporary = new Float32Array(source.length);
         const output = new Float32Array(source.length);
         for (let y = 0; y < height; y += 1) {
@@ -560,11 +559,21 @@
         return output;
     }
 
-    function createDepth(image) {
+    function smoothStep(edge0, edge1, value) {
+        const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    function hash01(value) {
+        const hashed = Math.sin(value * 12.9898 + 78.233) * 43758.5453;
+        return hashed - Math.floor(hashed);
+    }
+
+    function createPointCloud(image) {
         const naturalWidth = image.naturalWidth || image.width;
         const naturalHeight = image.naturalHeight || image.height;
         if (!naturalWidth || !naturalHeight) throw new Error('Image has no dimensions');
-        const scale = Math.min(1, DEPTH_RESOLUTION / Math.max(naturalWidth, naturalHeight));
+        const scale = Math.min(1, POINT_RESOLUTION / Math.max(naturalWidth, naturalHeight));
         const width = Math.max(16, Math.round(naturalWidth * scale));
         const height = Math.max(16, Math.round(naturalHeight * scale));
         const canvas = document.createElement('canvas');
@@ -574,89 +583,85 @@
         if (!context) throw new Error('2D canvas is unavailable');
         context.drawImage(image, 0, 0, width, height);
         const pixels = context.getImageData(0, 0, width, height).data;
-        const raw = new Float32Array(width * height);
-        for (let i = 0; i < raw.length; i += 1) {
+        const luminance = new Float32Array(width * height);
+        for (let i = 0; i < luminance.length; i += 1) {
             const offset = i * 4;
-            raw[i] = (pixels[offset] * 0.2126 + pixels[offset + 1] * 0.7152 + pixels[offset + 2] * 0.0722) / 255;
+            luminance[i] = (pixels[offset] * 0.2126 + pixels[offset + 1] * 0.7152 + pixels[offset + 2] * 0.0722) / 255;
         }
-        const soft = blurDepth(blurDepth(raw, width, height), width, height);
-        const depth = new Float32Array(raw.length);
+        const soft = blurLuminance(blurLuminance(luminance, width, height), width, height);
+        const visibilityMap = new Float32Array(luminance.length);
+        const scoreMap = new Float32Array(luminance.length);
+        const candidates = [];
         for (let y = 0; y < height; y += 1) {
             for (let x = 0; x < width; x += 1) {
                 const index = y * width + x;
                 const u = x / Math.max(1, width - 1);
                 const v = y / Math.max(1, height - 1);
-                const edge = clamp(Math.min(u, 1 - u, v, 1 - v) / 0.1, 0, 1);
-                const radial = Math.max(0, 1 - ((u - 0.5) ** 2 + (v - 0.5) ** 2) * 0.8);
-                const luminance = clamp((soft[index] * 0.82 + raw[index] * 0.18) * 1.35, 0, 1);
-                depth[index] = (0.08 + 0.92 * luminance ** 1.15) * (0.35 + 0.65 * radial) * edge;
+                const nx = (u - 0.5) * 2;
+                const ny = (v - 0.5) * 2;
+                const radial = Math.hypot(nx * 0.82, ny * 0.92);
+                const envelope = 1 - smoothStep(0.72, 1.28, radial);
+                const edge = smoothStep(0, 0.075, Math.min(u, 1 - u, v, 1 - v));
+                const visibility = envelope * edge;
+                const raw = luminance[index];
+                const structure = clamp(soft[index] * 0.8 + raw * 0.2, 0, 1);
+                const score = Math.max(raw, structure);
+                visibilityMap[index] = visibility;
+                scoreMap[index] = score;
+                const chance = (0.16 + score * 0.84) * visibility;
+                if (visibility > 0.01 && score > 0.025 && hash01(index + 1) < chance) {
+                    candidates.push(index);
+                }
             }
         }
-        return { data: depth, width, height };
-    }
-
-    function sampleDepth(depth, u, v) {
-        const x = clamp(u, 0, 1) * (depth.width - 1);
-        const y = clamp(v, 0, 1) * (depth.height - 1);
-        const x0 = Math.floor(x);
-        const y0 = Math.floor(y);
-        const x1 = Math.min(depth.width - 1, x0 + 1);
-        const y1 = Math.min(depth.height - 1, y0 + 1);
-        const fx = x - x0;
-        const fy = y - y0;
-        const top = depth.data[y0 * depth.width + x0] * (1 - fx) + depth.data[y0 * depth.width + x1] * fx;
-        const bottom = depth.data[y1 * depth.width + x0] * (1 - fx) + depth.data[y1 * depth.width + x1] * fx;
-        return top * (1 - fy) + bottom * fy;
-    }
-
-    function createMesh(depth, aspect) {
-        const segments = MESH_SEGMENTS;
-        const row = segments + 1;
-        const grid = new Float32Array(row * row);
-        for (let y = 0; y <= segments; y += 1) {
-            for (let x = 0; x <= segments; x += 1) {
-                grid[y * row + x] = sampleDepth(depth, x / segments, y / segments);
+        if (candidates.length < 500) {
+            const existing = new Set(candidates);
+            for (let index = 0; index < luminance.length; index += 1) {
+                if (!existing.has(index) && visibilityMap[index] > 0.01 && scoreMap[index] > 0.008 && hash01(index + 999) < visibilityMap[index]) {
+                    candidates.push(index);
+                }
             }
         }
-        const width = aspect >= 1 ? 2 * aspect : 2;
-        const height = aspect >= 1 ? 2 : 2 / aspect;
-        const amplitude = 0.95;
-        const positions = [];
-        const normals = [];
-        const uvs = [];
-        const indices = [];
-        for (let y = 0; y <= segments; y += 1) {
-            for (let x = 0; x <= segments; x += 1) {
-                const index = y * row + x;
-                const z = grid[index] * amplitude;
-                positions.push((x / segments - 0.5) * width, (0.5 - y / segments) * height, z);
-                uvs.push(x / segments, 1 - y / segments);
-                const left = grid[y * row + Math.max(0, x - 1)];
-                const right = grid[y * row + Math.min(segments, x + 1)];
-                const up = grid[Math.max(0, y - 1) * row + x];
-                const down = grid[Math.min(segments, y + 1) * row + x];
-                const dx = (right - left) * amplitude / (2 * width / segments);
-                const dy = (up - down) * amplitude / (2 * height / segments);
-                const inverseLength = 1 / Math.hypot(dx, dy, 1);
-                normals.push(-dx * inverseLength, -dy * inverseLength, inverseLength);
-            }
-        }
-        for (let y = 0; y < segments; y += 1) {
-            for (let x = 0; x < segments; x += 1) {
-                const a = y * row + x;
-                const b = a + 1;
-                const c = a + row;
-                const d = c + 1;
-                indices.push(a, c, b, b, c, d);
-            }
-        }
+        if (!candidates.length) throw new Error('No visible pixels available for the hologram');
+        const selected = candidates.length > MAX_POINTS
+            ? Array.from({ length: MAX_POINTS }, (_, index) => candidates[Math.floor(index * candidates.length / MAX_POINTS)])
+            : candidates;
+        const aspect = naturalWidth / naturalHeight;
+        const worldWidth = aspect >= 1 ? 2 * aspect : 2;
+        const worldHeight = aspect >= 1 ? 2 : 2 / aspect;
+        const positions = new Float32Array(selected.length * 3);
+        const colors = new Float32Array(selected.length * 3);
+        const alphas = new Float32Array(selected.length);
+        const sizes = new Float32Array(selected.length);
+        selected.forEach((pixelIndex, pointIndex) => {
+            const x = pixelIndex % width;
+            const y = Math.floor(pixelIndex / width);
+            const u = x / Math.max(1, width - 1);
+            const v = y / Math.max(1, height - 1);
+            const raw = luminance[pixelIndex];
+            const score = scoreMap[pixelIndex];
+            const visibility = visibilityMap[pixelIndex];
+            const offset3 = pointIndex * 3;
+            const offset4 = pixelIndex * 4;
+            const depth = clamp(score * 1.25 - 0.3, -0.5, 1);
+            positions[offset3] = (u - 0.5) * worldWidth + (hash01(pixelIndex + 17) - 0.5) * 0.035;
+            positions[offset3 + 1] = (0.5 - v) * worldHeight + (hash01(pixelIndex + 29) - 0.5) * 0.035;
+            positions[offset3 + 2] = depth * (0.35 + 0.65 * visibility) + (hash01(pixelIndex + 41) - 0.5) * 0.22;
+            const boost = 0.72 + Math.min(1, raw * 1.6) * 0.7;
+            colors[offset3] = clamp(pixels[offset4] / 255 * boost, 0, 1);
+            colors[offset3 + 1] = clamp(pixels[offset4 + 1] / 255 * boost, 0, 1);
+            colors[offset3 + 2] = clamp(pixels[offset4 + 2] / 255 * boost, 0, 1);
+            alphas[pointIndex] = clamp((0.1 + score * 0.62) * visibility * (0.72 + hash01(pixelIndex + 53) * 0.28), 0, 0.9);
+            sizes[pointIndex] = 0.7 + score * 2.1 + hash01(pixelIndex + 67) * 0.7;
+        });
         return {
-            positions: new Float32Array(positions),
-            normals: new Float32Array(normals),
-            uvs: new Float32Array(uvs),
-            indices: new Uint16Array(indices),
-            width,
-            height,
+            positions,
+            colors,
+            alphas,
+            sizes,
+            count: selected.length,
+            width: worldWidth,
+            height: worldHeight,
         };
     }
 
@@ -667,64 +672,54 @@
                 || elements.canvas.getContext('experimental-webgl');
             if (!gl) throw new Error('WebGL is unavailable');
             const program = createProgram(gl);
-            const depth = createDepth(image);
-            const aspect = (image.naturalWidth || image.width) / (image.naturalHeight || image.height);
-            const mesh = createMesh(depth, aspect);
+            const pointCloud = createPointCloud(image);
             const buffers = {
                 position: gl.createBuffer(),
-                normal: gl.createBuffer(),
-                uv: gl.createBuffer(),
-                index: gl.createBuffer(),
+                color: gl.createBuffer(),
+                alpha: gl.createBuffer(),
+                size: gl.createBuffer(),
             };
             gl.bindBuffer(gl.ARRAY_BUFFER, buffers.position);
-            gl.bufferData(gl.ARRAY_BUFFER, mesh.positions, gl.STATIC_DRAW);
-            gl.bindBuffer(gl.ARRAY_BUFFER, buffers.normal);
-            gl.bufferData(gl.ARRAY_BUFFER, mesh.normals, gl.STATIC_DRAW);
-            gl.bindBuffer(gl.ARRAY_BUFFER, buffers.uv);
-            gl.bufferData(gl.ARRAY_BUFFER, mesh.uvs, gl.STATIC_DRAW);
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.index);
-            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-            const texture = gl.createTexture();
-            gl.bindTexture(gl.TEXTURE_2D, texture);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+            gl.bufferData(gl.ARRAY_BUFFER, pointCloud.positions, gl.STATIC_DRAW);
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffers.color);
+            gl.bufferData(gl.ARRAY_BUFFER, pointCloud.colors, gl.STATIC_DRAW);
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffers.alpha);
+            gl.bufferData(gl.ARRAY_BUFFER, pointCloud.alphas, gl.STATIC_DRAW);
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffers.size);
+            gl.bufferData(gl.ARRAY_BUFFER, pointCloud.sizes, gl.STATIC_DRAW);
             viewer.gl = gl;
             viewer.program = program;
-            viewer.texture = texture;
             viewer.buffers = buffers;
-            viewer.indexCount = mesh.indices.length;
-            viewer.aspect = aspect;
-            viewer.baseDistance = Math.max(3.4, mesh.width * 1.45, mesh.height * 1.45);
+            viewer.pointCount = pointCloud.count;
+            viewer.aspect = (image.naturalWidth || image.width) / (image.naturalHeight || image.height);
+            viewer.baseDistance = Math.max(3.4, pointCloud.width * 1.45, pointCloud.height * 1.45);
             viewer.locations = {
                 position: gl.getAttribLocation(program, 'aPosition'),
-                normal: gl.getAttribLocation(program, 'aNormal'),
-                uv: gl.getAttribLocation(program, 'aUv'),
+                color: gl.getAttribLocation(program, 'aColor'),
+                alpha: gl.getAttribLocation(program, 'aAlpha'),
+                size: gl.getAttribLocation(program, 'aSize'),
                 projection: gl.getUniformLocation(program, 'uProjection'),
                 view: gl.getUniformLocation(program, 'uView'),
                 model: gl.getUniformLocation(program, 'uModel'),
                 depthScale: gl.getUniformLocation(program, 'uDepthScale'),
-                texture: gl.getUniformLocation(program, 'uTexture'),
+                referenceDistance: gl.getUniformLocation(program, 'uReferenceDistance'),
+                pixelRatio: gl.getUniformLocation(program, 'uPixelRatio'),
             };
-            gl.enable(gl.DEPTH_TEST);
+            gl.disable(gl.DEPTH_TEST);
             gl.enable(gl.BLEND);
-            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-            gl.disable(gl.CULL_FACE);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
             viewer.mode = '3d';
             elements.canvas.hidden = false;
             elements.fallback.hidden = true;
             elements.loading.hidden = true;
-            elements.status.textContent = 'Drag to orbit · scroll or pinch to zoom · arrow keys also rotate';
+            elements.status.textContent = 'Drag to orbit · scroll or pinch to zoom · colored dots sampled from the image';
             updateModeButtons();
             draw();
             requestRender();
         } catch (error) {
-            console.warn('Nebula 3D viewer fallback:', error.message);
+            console.warn('Nebula hologram fallback:', error.message);
             cleanupGL();
-            showFallback('3D is unavailable in this browser or the image cannot be read here. Showing the original 2D image.');
+            showFallback('The hologram is unavailable in this browser or the image cannot be read here. Showing the original 2D image.');
         }
     }
 
@@ -734,15 +729,13 @@
             if (viewer.buffers) {
                 Object.values(viewer.buffers).forEach(buffer => gl.deleteBuffer(buffer));
             }
-            if (viewer.texture) gl.deleteTexture(viewer.texture);
             if (viewer.program) gl.deleteProgram(viewer.program);
         }
         viewer.gl = null;
         viewer.program = null;
-        viewer.texture = null;
         viewer.buffers = null;
         viewer.locations = null;
-        viewer.indexCount = 0;
+        viewer.pointCount = 0;
     }
 
     function perspective(fov, aspect, near, far) {
@@ -840,14 +833,13 @@
         gl.uniformMatrix4fv(viewer.locations.view, false, view);
         gl.uniformMatrix4fv(viewer.locations.model, false, model);
         gl.uniform1f(viewer.locations.depthScale, viewer.depthScale);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, viewer.texture);
-        gl.uniform1i(viewer.locations.texture, 0);
+        gl.uniform1f(viewer.locations.referenceDistance, viewer.baseDistance);
+        gl.uniform1f(viewer.locations.pixelRatio, Math.min(2, window.devicePixelRatio || 1));
         bindAttribute(gl, viewer.buffers.position, viewer.locations.position, 3);
-        bindAttribute(gl, viewer.buffers.normal, viewer.locations.normal, 3);
-        bindAttribute(gl, viewer.buffers.uv, viewer.locations.uv, 2);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, viewer.buffers.index);
-        gl.drawElements(gl.TRIANGLES, viewer.indexCount, gl.UNSIGNED_SHORT, 0);
+        bindAttribute(gl, viewer.buffers.color, viewer.locations.color, 3);
+        bindAttribute(gl, viewer.buffers.alpha, viewer.locations.alpha, 1);
+        bindAttribute(gl, viewer.buffers.size, viewer.locations.size, 1);
+        gl.drawArrays(gl.POINTS, 0, viewer.pointCount);
     }
 
     window.NebulaViewer = { init, open, close };
