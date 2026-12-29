@@ -1,4 +1,4 @@
-const CACHE_NAME = 'astro-dashboard-trial-v7';
+const CACHE_NAME = 'astro-dashboard-trial-v8';
 const CACHE_PREFIX = 'astro-dashboard-';
 const APP_SHELL = [
   './',
