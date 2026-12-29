@@ -1246,7 +1246,7 @@ body.red-mode #red-mode-btn {
 .nebula-viewer-control:focus-visible,
 .nebula-tile:focus-visible,
 .nebula-viewer-close:focus-visible,
-#nebula-viewer-canvas:focus-visible {
+#nebula-parallax-image:focus-visible {
     outline: 2px solid var(--accent-cyan);
     outline-offset: 3px;
 }
@@ -1447,17 +1447,15 @@ body.viewer-open {
     overflow: hidden;
     border: 1px solid var(--border-color);
     border-radius: 12px;
-    background:
-        radial-gradient(circle at 50% 45%, rgba(55, 45, 110, 0.22), transparent 55%),
-        radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.7) 0 1px, transparent 1.5px),
-        radial-gradient(circle at 82% 32%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.5px),
-        radial-gradient(circle at 68% 78%, rgba(255, 255, 255, 0.5) 0 1px, transparent 1.5px),
-        #030611;
-    background-size: auto, 137px 137px, 191px 191px, 223px 223px, auto;
+    background: #02040d;
+    perspective: 1200px;
+    touch-action: pan-y;
+    isolation: isolate;
 }
 
-#nebula-viewer-canvas,
-.nebula-viewer-fallback {
+.nebula-parallax-backdrop,
+.nebula-parallax-stars,
+.nebula-parallax-image {
     position: absolute;
     inset: 0;
     display: block;
@@ -1465,24 +1463,67 @@ body.viewer-open {
     height: 100%;
 }
 
-#nebula-viewer-canvas {
-    cursor: grab;
-    touch-action: none;
+.nebula-parallax-backdrop {
+    z-index: 0;
+    object-fit: cover;
+    opacity: 0;
+    filter: blur(42px) saturate(1.35) brightness(0.52);
+    transform: translate3d(0, 0, 0) scale(1.18);
+    transition: opacity 0.45s ease;
+    pointer-events: none;
 }
 
-#nebula-viewer-canvas:active {
-    cursor: grabbing;
+.nebula-parallax-backdrop.is-loaded {
+    opacity: 0.72;
 }
 
-#nebula-viewer-canvas[hidden],
-.nebula-viewer-fallback[hidden],
-.nebula-viewer-loading[hidden] {
-    display: none;
+.nebula-parallax-stars {
+    z-index: 1;
+    inset: -5%;
+    width: 110%;
+    height: 110%;
+    opacity: 0.55;
+    background-image:
+        radial-gradient(circle at 12% 22%, rgba(255, 255, 255, 0.95) 0 1px, transparent 1.6px),
+        radial-gradient(circle at 78% 64%, rgba(190, 220, 255, 0.85) 0 1px, transparent 1.7px),
+        radial-gradient(circle at 42% 84%, rgba(255, 235, 210, 0.8) 0 1px, transparent 1.5px),
+        radial-gradient(circle at 64% 18%, rgba(255, 255, 255, 0.7) 0 0.8px, transparent 1.4px);
+    background-size: 173px 173px, 239px 239px, 317px 317px, 419px 419px;
+    mix-blend-mode: screen;
+    transform: translate3d(0, 0, 0);
+    pointer-events: none;
 }
 
-.nebula-viewer-fallback {
-    padding: 1rem;
+.nebula-parallax-image {
+    z-index: 2;
+    padding: clamp(0.5rem, 2vw, 1.25rem);
     object-fit: contain;
+    object-position: center;
+    opacity: 0;
+    cursor: crosshair;
+    touch-action: pan-y;
+    transform: perspective(1200px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0) scale(1.035);
+    transform-origin: center;
+    transition: opacity 0.25s ease;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.nebula-parallax-image.is-loaded {
+    opacity: 1;
+}
+
+.nebula-viewer.is-open .nebula-parallax-image,
+.nebula-viewer.is-open .nebula-parallax-backdrop,
+.nebula-viewer.is-open .nebula-parallax-stars {
+    will-change: transform;
+}
+
+.nebula-parallax-image[hidden],
+.nebula-parallax-backdrop[hidden],
+.nebula-viewer-loading[hidden],
+.nebula-viewer-control[hidden] {
+    display: none;
 }
 
 .nebula-viewer-loading {
@@ -1527,12 +1568,20 @@ body.viewer-open {
     background: var(--bg-secondary);
 }
 
+.nebula-hd-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent-cyan);
+    text-decoration: none;
+}
+
 .nebula-viewer-accuracy {
     margin-top: 0.85rem;
     padding: 0.75rem 0.85rem;
-    border-left: 3px solid var(--accent-amber);
+    border-left: 3px solid var(--accent-cyan);
     border-radius: 6px;
-    background: rgba(251, 191, 36, 0.06);
+    background: rgba(34, 211, 238, 0.06);
     color: var(--text-secondary);
     font-size: 0.78rem;
     line-height: 1.55;
@@ -1581,8 +1630,12 @@ body.viewer-open {
     font-size: 0.72rem;
 }
 
-body.red-mode #nebula-viewer-canvas {
+body.red-mode .nebula-parallax-image {
     filter: brightness(0.55) sepia(1) saturate(3) hue-rotate(-25deg);
+}
+
+body.red-mode .nebula-parallax-backdrop {
+    filter: blur(42px) brightness(0.35) sepia(1) saturate(3) hue-rotate(-25deg);
 }
 
 @media (max-width: 768px) {
@@ -1652,7 +1705,15 @@ body.red-mode #nebula-viewer-canvas {
 @media (prefers-reduced-motion: reduce) {
     .nebula-tile img,
     .target-view-button,
-    .nebula-viewer-control {
+    .nebula-viewer-control,
+    .nebula-parallax-image,
+    .nebula-parallax-backdrop {
         transition: none;
+    }
+
+    .nebula-viewer.is-open .nebula-parallax-image,
+    .nebula-viewer.is-open .nebula-parallax-backdrop,
+    .nebula-viewer.is-open .nebula-parallax-stars {
+        will-change: auto;
     }
 }

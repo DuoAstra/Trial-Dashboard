@@ -184,9 +184,9 @@
             </div>
             <div class="nebula-gallery-heading">
                 <h3>Explore the nebula catalog</h3>
-                <span>Real imagery · immersive artistic space flight</span>
+                <span>Native-resolution imagery · subtle HD parallax</span>
             </div>
-            <div id="nebula-gallery" class="nebula-gallery" aria-label="Nebula immersive flight catalog"></div>
+            <div id="nebula-gallery" class="nebula-gallery" aria-label="Nebula HD parallax image catalog"></div>
             <p class="target-note">Approximate J2000 coordinates · top 6 opportunities · your coordinates are used in memory only and never saved · <a href="CREDITS.md" target="_blank" rel="noopener">image credits &amp; accuracy notes</a></p>
         </section>
 
@@ -255,37 +255,38 @@
         <section class="nebula-viewer-dialog" role="dialog" aria-modal="true" aria-labelledby="nebula-viewer-title" aria-describedby="nebula-viewer-accuracy">
             <div class="nebula-viewer-header">
                 <div>
-                    <p class="nebula-viewer-eyebrow">Interactive deep-space flight</p>
-                    <h2 id="nebula-viewer-title">Nebula</h2>
+                    <p class="nebula-viewer-eyebrow">HD image · interactive parallax</p>
+                    <h2 id="nebula-viewer-title">Nebula image</h2>
                     <p id="nebula-viewer-subtitle" class="nebula-viewer-subtitle"></p>
                 </div>
-                <button id="nebula-viewer-close" class="nebula-viewer-close" type="button" data-viewer-close aria-label="Close immersive 3D flight viewer">×</button>
+                <button id="nebula-viewer-close" class="nebula-viewer-close" type="button" data-viewer-close aria-label="Close HD image viewer">×</button>
             </div>
-            <div class="nebula-viewer-stage" id="nebula-viewer-stage">
-                <canvas id="nebula-viewer-canvas" tabindex="0" aria-label="Interactive artistic nebula flight starting outside the cloud. Drag or use arrow keys to look around, scroll or use plus and minus to fly through and out the other side, and press F to toggle automatic flight." hidden>
-                    Your browser does not support the interactive canvas. The original 2D image is shown instead.
-                </canvas>
-                <img id="nebula-viewer-fallback" class="nebula-viewer-fallback" alt="" hidden>
-                <div class="nebula-viewer-loading" id="nebula-viewer-loading" role="status">Preparing the approach…</div>
-                <div class="nebula-viewer-stage-badge" aria-hidden="true">Outside → through → open space · drag to look · scroll / pinch to fly</div>
+            <div class="nebula-viewer-stage nebula-parallax-stage" id="nebula-viewer-stage">
+                <img id="nebula-parallax-backdrop" class="nebula-parallax-backdrop" alt="" aria-hidden="true" draggable="false" hidden>
+                <div id="nebula-parallax-stars" class="nebula-parallax-stars" aria-hidden="true"></div>
+                <img id="nebula-parallax-image" class="nebula-parallax-image" tabindex="0" alt="" draggable="false" aria-label="High-resolution nebula image. Move your pointer or use arrow keys for subtle parallax, and press 0 to center." hidden>
+                <div class="nebula-viewer-loading" id="nebula-viewer-loading" role="status">Loading HD image…</div>
+                <div class="nebula-viewer-stage-badge" aria-hidden="true">Move pointer · tilt device · arrow keys · 0 to center</div>
             </div>
-            <div class="nebula-viewer-controls" aria-label="Viewer controls">
-                <button id="nebula-rotate" class="nebula-viewer-control" type="button" aria-pressed="false">Pause flight</button>
-                <button id="nebula-reset" class="nebula-viewer-control" type="button">Reset approach</button>
-                <button id="nebula-2d" class="nebula-viewer-control" type="button" aria-pressed="false">2D image</button>
+            <div class="nebula-viewer-controls" aria-label="Image presentation controls">
+                <button id="nebula-motion" class="nebula-viewer-control" type="button" aria-pressed="true">Pause motion</button>
+                <button id="nebula-tilt" class="nebula-viewer-control" type="button" hidden>Enable tilt</button>
+                <button id="nebula-reset" class="nebula-viewer-control" type="button">Center image</button>
+                <a id="nebula-hd-link" class="nebula-viewer-control nebula-hd-link" href="CREDITS.md" target="_blank" rel="noopener noreferrer">Open full image ↗</a>
             </div>
-            <p id="nebula-viewer-accuracy" class="nebula-viewer-accuracy"><strong>Artistic deep-space flight — not measured geometry.</strong> Image color and structure inspire a bounded, richly colored procedural cloudscape with dense volume, cinematic lighting, and a sparkling starfield. Start outside, fly through, and exit into open stars; the clouds and depth are invented, not recovered from observations.</p>
+            <p id="nebula-viewer-accuracy" class="nebula-viewer-accuracy"><strong>Native-resolution image with subtle parallax.</strong> The original astronomical image stays sharp while gentle perspective and separate image, ambient-light, and star layers respond to your pointer or device tilt. This is a presentation effect, not a 3D shape model.</p>
             <div class="nebula-viewer-info">
                 <p id="nebula-viewer-window" class="nebula-viewer-window"></p>
                 <p id="nebula-viewer-image-note" class="nebula-viewer-image-note"></p>
                 <p class="nebula-viewer-credit">Image: <a id="nebula-viewer-credit-link" href="CREDITS.md" target="_blank" rel="noopener noreferrer"></a> · <a id="nebula-viewer-license-link" href="CREDITS.md" target="_blank" rel="noopener noreferrer"></a></p>
-                <p class="nebula-viewer-alteration">Resized for the web; dense volumetric clouds, saturated color, procedural depth, a sparkling starfield, and cinematic lighting added by Astro Dashboard. Full credits and source notes are in <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</p>
+                <p class="nebula-viewer-alteration">Alteration: the local native-resolution image is presented directly; subtle CSS parallax, an ambient blurred backdrop, and a decorative star layer are presentation effects only. No volumetric reconstruction, generated cloud geometry, or synthetic surface detail is claimed. Full credits and source notes are in <a href="CREDITS.md" target="_blank" rel="noopener noreferrer">CREDITS.md</a>.</p>
             </div>
             <div class="nebula-viewer-actions">
                 <button id="nebula-viewer-plan" class="search-btn" type="button">Use in session planner</button>
-                <a class="nebula-viewer-credits-link" href="CREDITS.md" target="_blank" rel="noopener">All image credits</a>
+                <button class="nebula-viewer-control" type="button" data-viewer-close>Back to dashboard</button>
+                <a class="nebula-viewer-credits-link" href="CREDITS.md" target="_blank" rel="noopener noreferrer">All image credits</a>
             </div>
-            <p id="nebula-viewer-status" class="nebula-viewer-status" aria-live="polite"></p>
+            <p id="nebula-viewer-status" class="nebula-viewer-status" role="status" aria-live="polite"></p>
         </section>
     </div>
 
