@@ -12,7 +12,7 @@ A beautiful, dark-themed dashboard for astrophotography planning. Get today's we
 | 🌌 **Astrophotography Outlook** | Three explicit states: **Confident** (≥4/6 models agree throughout), **Possible** (only some models suggest a window, with exact agreement and a Clear Outside cross-check), or **None** (no model qualifies, with the APOD consolation treat) |
 | 🗓️ **Hourly Heatmap** | Seven nights of median hourly cloud cover, with past hours dimmed, confident windows outlined in cyan, possible windows in amber, and per-hour model votes on hover |
 | 🎯 **Narrowband Target Planner** | Ranks popular emission-nebula targets by confidence, usable clear windows, hourly altitude (≥30°), and median cloud cover — no moon weighting |
-| 🌌 **Nebula Volumetric 3D Renders** | Explore all 12 targets with real local imagery, draggable volumetric 3D renders, zoom, volume-depth control, a 2D fallback, visible credits, and a session-planner handoff |
+| 🌌 **Immersive Nebula Flights** | Explore all 12 targets with real local imagery, immersive fly-through cloudscapes, glittering parallax stars, a 2D fallback, visible credits, and a session-planner handoff |
 | 🔴 **Red Night Mode** | A persistent, dim-red theme for preserving dark adaptation, including dimmed forecast images and heatmap colors |
 | 📝 **Session Planner** | Save target, date, filter, sub-exposure length/count and notes locally, with automatic total-integration calculations and deletion |
 | 📱 **Field PWA** | Installable standalone app with generated icons, larger touch targets and an offline static shell; API data remains network-only |
@@ -88,8 +88,8 @@ Uses the same hourly samples and confidence analysis as the recommendation. Colu
 ### Narrowband Target Planner
 Ships with a small catalog of popular emission-nebula targets and approximate J2000 coordinates. For each confident or possible clear hour it computes local sidereal time and target altitude from the current in-memory latitude/longitude. Only runs at or above **30° altitude** that also meet the configured minimum clear-hour count are ranked. Confident opportunities appear first, followed by possible opportunities with amber styling and exact agreement labels. Moon illumination is not used. The top six opportunities are shown with location-local times.
 
-### Nebula Volumetric 3D Renders
-Every catalog target has a **3D volume** action, and the full catalog remains available even when no forecast opportunity qualifies. On WebGL2 browsers, the viewer builds a 48³ RGBA volume from image color and structure, adds procedural 3D clouds and wisps, and raymarches it with emission, absorption, stars, vignette, and cinematic lighting. The result is an **artistic volumetric render, not measured geometry**. A WebGL1 particle renderer remains as a fallback, and the original 2D image is always available. Drag or use arrow keys to orbit, scroll/pinch or use `+`/`-` to zoom, adjust the volume-depth slider, toggle automatic rotation, or switch to the 2D image. Escape closes the dialog and focus returns to the invoking button. Rendering stops while closed, and reduced-motion preferences disable automatic rotation and twinkle.
+### Immersive Nebula Flights
+Every catalog target has a **Fly through** action, and the full catalog remains available even when no forecast opportunity qualifies. On WebGL2 browsers, the viewer builds an adaptive 48–64³ image-guided cloud field and raymarches it from a moving camera with layered detail, emission, absorption, cinematic tone mapping, and four world-space sparkling star layers. Scroll, pinch, `W`/`S`, or `+`/`-` to fly; drag or use arrow keys to look around; press `F` or use the flight button to toggle automatic forward motion. This is an **artistic deep-space experience, not measured geometry**. A WebGL1 particle renderer with fixed subtle depth remains as a fallback, and the original 2D image is always available. Escape closes the dialog and focus returns to the invoking button. Rendering stops while closed, and reduced-motion preferences disable automatic flight and twinkle.
 
 “Use in session planner” prefills the existing target/date/filter form and, when available, adds the observing window to previously empty notes. It does not save a session until the existing **Save session** button is submitted. All imagery is local and credited in `CREDITS.md`; the modal shows the object-specific credit, source, license, and alteration note. See [CREDITS.md](CREDITS.md) for the complete attribution and accuracy details.
 
@@ -100,7 +100,7 @@ The header toggle applies a dim-red theme and reduces the brightness of images a
 Stores target, date, filter/mode, sub-exposure seconds, sub count, notes and a creation timestamp under `astroDashSessions` in `localStorage`. Total integration is calculated as `subSeconds × subCount`. Saved text is escaped before rendering, entries can be deleted, and there is deliberately **no location or address field**.
 
 ### Field PWA
-`manifest.webmanifest`, generated 192/512 PNG icons and `sw.js` make the dashboard installable. The service worker uses network-first loading for same-origin static assets and falls back to the cached app shell offline. The `astro-dashboard-trial-v5` shell includes the viewer script, credits, and all 12 local nebula images. Cross-origin weather, news and image requests are not cached. Cache cleanup is limited to this app’s `astro-dashboard-` prefix. Service workers require HTTPS or localhost; bump `CACHE_NAME` in `sw.js` when changing the cached shell.
+`manifest.webmanifest`, generated 192/512 PNG icons and `sw.js` make the dashboard installable. The service worker uses network-first loading for same-origin static assets and falls back to the cached app shell offline. The `astro-dashboard-trial-v6` shell includes the viewer script, credits, and all 12 local nebula images. Cross-origin weather, news and image requests are not cached. Cache cleanup is limited to this app’s `astro-dashboard-` prefix. Service workers require HTTPS or localhost; bump `CACHE_NAME` in `sw.js` when changing the cached shell.
 
 ### Privacy & Local Storage
 There is **no saved-locations feature and no location history**. Current coordinates are used in memory for forecasts and target-altitude calculations. As before, optional browser geolocation and city search send coordinates to the relevant weather/geocoding providers, and the resolved city name is displayed; the dashboard does not publish a home address. Only forecast settings, the red-mode preference and location-free session entries are persisted in `localStorage`.
@@ -121,9 +121,9 @@ Trial-Dashboard/
 ├── index.html            # Main HTML structure and accessible viewer modal
 ├── styles.css            # Dark/red themes, heatmap, planner, viewer and field layout
 ├── app.js                # Weather, clear windows, targets, sessions and news
-├── nebula-viewer.js      # Local WebGL volumetric renderer and accessible modal
+├── nebula-viewer.js      # Local WebGL immersive flight renderer and accessible modal
 ├── manifest.webmanifest  # Installable PWA metadata
-├── sw.js                 # Same-origin offline app-shell caching (v5)
+├── sw.js                 # Same-origin offline app-shell caching (v6)
 ├── CREDITS.md            # Image credits, licenses and accuracy notes
 ├── assets/nebulae/       # Twelve optimized local nebula images
 ├── icon-192.png          # Generated app icon
@@ -136,7 +136,7 @@ Trial-Dashboard/
 - **HTML5** — Semantic markup
 - **CSS3** — Custom properties, Grid, Flexbox, animations
 - **Vanilla JavaScript** — No frameworks, no build step
-- **WebGL / Canvas** — WebGL2 raymarched volumes with image-guided color/density and a WebGL1 particle fallback; no external 3D library
+- **WebGL / Canvas** — WebGL2 raymarched cloud flights with image-guided color/density, moving-camera parallax and procedural stars; WebGL1 particle fallback; no external 3D library
 - **PWA / Service Worker** — Installable app and same-origin offline shell
 - **localStorage** — Forecast settings, red-mode preference and location-free sessions
 - **Open-Meteo API** — Weather data (free, no key)
@@ -150,4 +150,4 @@ Works in all modern browsers (Chrome, Firefox, Safari, Edge). Requires JavaScrip
 
 ## License
 
-The dashboard code is MIT — feel free to use and modify it for your own astrophotography planning. Nebula images retain their individual credits and licenses; see [CREDITS.md](CREDITS.md) before reusing those assets. The volumetric render is an artistic image-derived visualization, not a scientific geometry product.
+The dashboard code is MIT — feel free to use and modify it for your own astrophotography planning. Nebula images retain their individual credits and licenses; see [CREDITS.md](CREDITS.md) before reusing those assets. The immersive flight is an artistic image-derived visualization, not a scientific geometry product.

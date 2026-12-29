@@ -674,7 +674,7 @@ function renderTargetPlanner(opportunities, data) {
                 <div class="target-time">${start}–${end}</div>
                 <div class="target-meta"><span class="target-confidence ${opportunity.confidence}">${confidenceLabel}</span> · ${formatAgreement(opportunity)} · max altitude ${Math.round(opportunity.maxAltitude)}° · median cloud ${opportunity.avgCloud}%</div>
                 <div class="target-actions">
-                    <button class="target-view-button" type="button" data-nebula-target="${escapeHtml(opportunity.target.key)}" data-opportunity-index="${index}" aria-label="Open volumetric 3D render of ${escapeHtml(opportunity.target.name)}">✦ 3D volume</button>
+                    <button class="target-view-button" type="button" data-nebula-target="${escapeHtml(opportunity.target.key)}" data-opportunity-index="${index}" aria-label="Open immersive 3D flight through ${escapeHtml(opportunity.target.name)}">✦ Fly through</button>
                 </div>
             </article>
         `;
