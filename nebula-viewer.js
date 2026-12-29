@@ -8,7 +8,10 @@
     const FIXED_DEPTH = 0.18;
     const MIN_ZOOM = 0.65;
     const MAX_ZOOM = 2.5;
-    const FLIGHT_SPEED = 0.72;
+    const FLIGHT_SPEED = 1.1;
+    const FLIGHT_LIMIT = 25;
+    const NEBULA_RADII = [4.6, 3.4, 5.2];
+    const APPROACH_POSITION = [0, 0.8, 12];
 
     const viewer = {
         initialized: false,
@@ -30,8 +33,10 @@
         rendererType: 'points',
         time: 0,
         lastDrawTime: 0,
-        position: [0, 0, 3.8],
+        position: [...APPROACH_POSITION],
         travel: 0,
+        insideNebula: false,
+        hasEnteredNebula: false,
         renderSteps: 96,
         renderRatio: 1.25,
         frameInterval: 24,
@@ -217,7 +222,7 @@
         const request = ++viewer.setupRequest;
         const token = viewer.loadToken;
         elements.loading.hidden = false;
-        elements.loading.textContent = 'Entering the nebula…';
+        elements.loading.textContent = 'Preparing the approach…';
         setTimeout(() => {
             if (!viewer.open || viewer.mode !== '3d' || token !== viewer.loadToken || request !== viewer.setupRequest || viewer.image !== image) return;
             setupGL(image);
@@ -241,7 +246,7 @@
         viewer.autoFlight = false;
         viewer.time = 0;
         viewer.lastDrawTime = 0;
-        viewer.position = [0, 0, 3.8];
+        viewer.position = [...APPROACH_POSITION];
         viewer.travel = 0;
         viewer.depthScale = FIXED_DEPTH;
         viewer.pointers.clear();
@@ -266,7 +271,7 @@
         elements.fallback.hidden = false;
         elements.canvas.hidden = true;
         elements.loading.hidden = false;
-        elements.loading.textContent = 'Entering the nebula…';
+        elements.loading.textContent = 'Preparing the approach…';
         updateModeButtons();
         elements.closeButton.focus({ preventScroll: true });
 
@@ -333,7 +338,7 @@
                 elements.fallback.hidden = false;
                 elements.canvas.hidden = true;
                 elements.loading.hidden = false;
-                elements.loading.textContent = 'Entering the nebula…';
+                elements.loading.textContent = 'Preparing the approach…';
                 updateModeButtons();
             }
         } else {
@@ -352,15 +357,18 @@
         elements.reset.disabled = is2d || !hasGL;
         elements.rotate.setAttribute('aria-pressed', String(viewer.autoFlight));
         if (viewer.reducedMotion) elements.rotate.textContent = 'Flight off';
-        else if (isVolume) elements.rotate.textContent = viewer.autoFlight ? 'Pause flight' : 'Start flight';
+        else if (isVolume && viewer.autoFlight) elements.rotate.textContent = 'Pause flight';
+        else if (isVolume && viewer.travel >= FLIGHT_LIMIT) elements.rotate.textContent = 'Fly again';
+        else if (isVolume) elements.rotate.textContent = 'Start flight';
         else elements.rotate.textContent = viewer.autoFlight ? 'Pause orbit' : 'Auto-orbit';
         elements.rotate.title = viewer.reducedMotion
             ? 'Reduced motion is enabled on this device'
-            : isVolume ? 'Toggle automatic forward flight' : 'Toggle slow automatic orbit';
+            : isVolume ? 'Fly from outside, through the nebula, and into open space' : 'Toggle slow automatic orbit';
     }
 
     function toggleAutoFlight() {
         if (viewer.reducedMotion || !viewer.gl) return;
+        if (!viewer.autoFlight && viewer.rendererType === 'volume' && viewer.travel >= FLIGHT_LIMIT) resetView();
         viewer.autoFlight = !viewer.autoFlight;
         viewer.lastFrameTime = 0;
         updateModeButtons();
@@ -369,11 +377,14 @@
 
     function resetView() {
         if (viewer.rendererType === 'volume') {
-            viewer.rotationX = 0.06;
-            viewer.rotationY = 0;
-            viewer.position = [0, 0, 3.8];
+            viewer.rotationX = -0.06;
+            viewer.rotationY = -0.08;
+            viewer.position = [...APPROACH_POSITION];
             viewer.travel = 0;
+            viewer.insideNebula = false;
+            viewer.hasEnteredNebula = false;
             viewer.zoom = 1;
+            elements.status.textContent = 'Outside the nebula · drag to look · scroll, pinch, or press W to fly through';
         } else {
             viewer.rotationX = -0.18;
             viewer.rotationY = 0.35;
@@ -411,6 +422,19 @@
         const { forward } = getCameraBasis();
         viewer.position = viewer.position.map((value, index) => value + forward[index] * amount);
         viewer.travel += amount;
+        updateFlightStatus();
+        if (viewer.travel >= FLIGHT_LIMIT && !viewer.autoFlight) updateModeButtons();
+    }
+
+    function updateFlightStatus() {
+        const normalized = viewer.position.map((value, index) => value / NEBULA_RADII[index]);
+        const inside = normalized.reduce((sum, value) => sum + value * value, 0) < 1;
+        if (inside) viewer.hasEnteredNebula = true;
+        if (inside === viewer.insideNebula) return;
+        viewer.insideNebula = inside;
+        if (inside) elements.status.textContent = 'Inside the nebula · continue forward to exit the far side';
+        else if (viewer.hasEnteredNebula) elements.status.textContent = 'Outside the nebula · open starfield · Reset approach to replay';
+        else elements.status.textContent = 'Outside the nebula · fly forward to approach';
     }
 
     function handleDocumentKeydown(event) {
@@ -568,8 +592,17 @@
         viewer.time = time * 0.001;
         if (viewer.autoFlight && !viewer.reducedMotion) {
             const delta = viewer.lastFrameTime ? Math.min(40, time - viewer.lastFrameTime) : 16;
-            if (isVolume) moveCamera(delta * 0.001 * FLIGHT_SPEED);
-            else viewer.rotationY += delta * 0.00018;
+            if (isVolume) {
+                const remaining = Math.max(0, FLIGHT_LIMIT - viewer.travel);
+                moveCamera(Math.min(delta * 0.001 * FLIGHT_SPEED, remaining));
+                if (viewer.travel >= FLIGHT_LIMIT) {
+                    viewer.autoFlight = false;
+                    elements.status.textContent = 'Outside the nebula · flight complete · select Fly again to replay';
+                    updateModeButtons();
+                }
+            } else {
+                viewer.rotationY += delta * 0.00018;
+            }
             viewer.lastFrameTime = time;
         }
         draw();
@@ -869,14 +902,14 @@
                     const structure = sampleChannel(soft, width, height, u, v);
                     const cloud = noise3(nx * 2.2 + 4.1, ny * 2.2 + 7.3, nz * 2.2 + 1.9) * 0.65 + noise3(nx * 4.4 + 17.1, ny * 4.4 + 9.2, nz * 4.4 + 4.7) * 0.35;
                     const detail = noise3(nx * 7.5 + 2.8, ny * 7.5 + 11.4, nz * 7.5 + 5.6);
-                    const ridge = Math.pow(1 - Math.abs(cloud * 2 - 1), 2.8);
+                    const ridge = Math.pow(1 - Math.abs(cloud * 2 - 1), 1.6);
                     const imageDensity = clamp(structure * 0.7 + lum * 0.3, 0, 1);
-                    const density = clamp((0.1 + imageDensity * 0.95) * (0.2 + ridge * 1.2) * (0.48 + detail * 0.72), 0, 1);
-                    const light = 0.68 + cloud * 0.5 + detail * 0.22;
-                    const blueWisp = Math.max(0, 1 - Math.abs(nz + nx * 0.35)) * 0.035;
-                    data[offset] = Math.round(clamp((r * 1.08 + 0.018) * light, 0, 1) * 255);
-                    data[offset + 1] = Math.round(clamp((g * 1.04 + 0.012 + blueWisp * 0.35) * light, 0, 1) * 255);
-                    data[offset + 2] = Math.round(clamp((b * 1.12 + 0.035 + blueWisp) * light, 0, 1) * 255);
+                    const density = clamp((0.16 + imageDensity * 1.1) * (0.32 + ridge * 1.05) * (0.58 + detail * 0.62), 0, 1);
+                    const light = 0.55 + cloud * 0.65 + detail * 0.2;
+                    const blueWisp = Math.max(0, 1 - Math.abs(nz + nx * 0.35)) * 0.025;
+                    data[offset] = Math.round(clamp((r * 1.12 + 0.008) * light, 0, 1) * 255);
+                    data[offset + 1] = Math.round(clamp((g * 1.06 + 0.005 + blueWisp * 0.25) * light, 0, 1) * 255);
+                    data[offset + 2] = Math.round(clamp((b * 1.18 + 0.018 + blueWisp) * light, 0, 1) * 255);
                     data[offset + 3] = Math.round(density * 255);
                 }
             }
@@ -904,6 +937,7 @@
             uniform vec3 uCameraForward;
             uniform vec3 uCameraRight;
             uniform vec3 uCameraUp;
+            uniform vec3 uNebulaRadii;
             uniform float uTanFov;
             uniform float uTime;
             uniform float uDensity;
@@ -951,45 +985,64 @@
                 background += starLayer(ro, rd, 19.0, 0.82, 0.94, 0.85);
                 background += starLayer(ro, rd, 42.0, 0.48, 0.965, 1.0);
                 background += starLayer(ro, rd, 80.0, 0.28, 0.98, 0.72);
-                float jitter = hash21(gl_FragCoord.xy);
-                float t = 0.04 + jitter * 0.12;
+                vec3 scaledRo = ro / uNebulaRadii;
+                vec3 scaledRd = rd / uNebulaRadii;
+                float a = dot(scaledRd, scaledRd);
+                float b = dot(scaledRo, scaledRd);
+                float c = dot(scaledRo, scaledRo) - 1.0;
+                float h = b * b - a * c;
                 float transmittance = 1.0;
                 vec3 volumeColor = vec3(0.0);
                 vec3 drift = vec3(uTime * 0.006, uTime * 0.003, -uTime * 0.004);
                 vec3 lightDirection = normalize(vec3(-0.45, 0.75, 0.35));
-                for (int i = 0; i < 96; i++) {
-                    if (float(i) >= uSteps || t > 18.0 || transmittance < 0.025) break;
-                    float stepLength = 0.12 + t * 0.012;
-                    vec3 p = ro + rd * t;
-                    vec3 q = p * 0.105 + drift;
-                    vec4 baseSample = texture(uVolume, q);
-                    vec4 detailSample = texture(uVolume, q * 2.37 + vec3(0.17, 0.31, 0.47) + baseSample.rgb * 0.09);
-                    float cloud = smoothstep(0.035, 0.72, baseSample.a);
-                    float density = cloud * (0.28 + detailSample.a * 1.15);
-                    density += (1.0 - cloud) * smoothstep(0.42, 0.9, detailSample.a) * 0.12;
-                    density *= 1.0 - smoothstep(12.0, 18.0, t);
-                    if (density > 0.002) {
-                        float sigma = density * uDensity * stepLength;
-                        float alpha = 1.0 - exp(-sigma);
-                        vec3 tint = mix(vec3(0.08, 0.16, 0.38), vec3(0.52, 0.12, 0.25), baseSample.r);
-                        vec3 cloudColor = baseSample.rgb * 1.35 + detailSample.rgb * 0.18 + tint * 0.16;
-                        float diffuse = max(0.0, dot(normalize(p + vec3(0.001)), lightDirection));
-                        float scatter = pow(max(0.0, dot(rd, lightDirection)), 3.0);
-                        float shimmer = 0.88 + 0.12 * sin(p.x * 1.7 + p.y * 2.3 + p.z * 1.9 + uTime * 0.22);
-                        vec3 emission = cloudColor * (0.42 + density * 1.65) * (0.52 + diffuse * 0.7 + scatter * 0.35) * shimmer;
-                        volumeColor += transmittance * emission * alpha;
-                        transmittance *= exp(-sigma * 0.62);
+                if (h > 0.0) {
+                    float root = sqrt(h);
+                    float t0 = max(0.0, (-b - root) / a);
+                    float t1 = (-b + root) / a;
+                    if (t1 > t0) {
+                        float stepLength = (t1 - t0) / max(1.0, uSteps);
+                        float jitter = hash21(gl_FragCoord.xy);
+                        for (int i = 0; i < 96; i++) {
+                            if (float(i) >= uSteps || transmittance < 0.025) break;
+                            float t = t0 + (float(i) + jitter) * stepLength;
+                            vec3 unitP = scaledRo + scaledRd * t;
+                            vec3 p = ro + rd * t;
+                            vec3 uvw = unitP * 0.5 + 0.5;
+                            vec4 baseSample = texture(uVolume, uvw + drift * 0.08);
+                            vec4 detailSample = texture(uVolume, uvw * 2.37 + vec3(0.17, 0.31, 0.47) + baseSample.rgb * 0.09 + drift * 0.15);
+                            float cloud = smoothstep(0.06, 0.66, baseSample.a);
+                            float density = cloud * (0.48 + detailSample.a * 1.2);
+                            density += (1.0 - cloud) * smoothstep(0.55, 0.95, detailSample.a) * 0.04;
+                            float envelope = 1.0 - smoothstep(0.72, 1.0, length(unitP));
+                            density *= envelope;
+                            if (density > 0.002) {
+                                float sigma = density * uDensity * stepLength;
+                                float alpha = 1.0 - exp(-sigma);
+                                float luminance = dot(baseSample.rgb, vec3(0.2126, 0.7152, 0.0722));
+                                vec3 saturated = mix(vec3(luminance), baseSample.rgb, 1.55);
+                                vec3 tint = mix(vec3(0.08, 0.16, 0.38), vec3(0.52, 0.12, 0.25), baseSample.r);
+                                vec3 cloudColor = max(saturated, vec3(0.0)) * 1.08 + detailSample.rgb * 0.06 + tint * 0.06;
+                                cloudColor = pow(max(cloudColor, vec3(0.0)), vec3(1.16));
+                                float diffuse = max(0.0, dot(normalize(p + vec3(0.001)), lightDirection));
+                                float scatter = pow(max(0.0, dot(rd, lightDirection)), 3.0);
+                                float shimmer = 0.9 + 0.1 * sin(p.x * 1.7 + p.y * 2.3 + p.z * 1.9 + uTime * 0.22);
+                                vec3 emission = cloudColor * (0.32 + density * 1.25) * (0.48 + diffuse * 0.72 + scatter * 0.3) * shimmer;
+                                volumeColor += transmittance * emission * alpha;
+                                transmittance *= exp(-sigma * 0.82);
+                            }
+                        }
                     }
-                    t += stepLength;
                 }
                 vec3 color = volumeColor + background * transmittance;
                 float vignette = 1.0 - 0.32 * dot(uv * 0.52, uv * 0.52);
                 color *= clamp(vignette, 0.48, 1.0);
                 color = aces(color * uExposure);
-                color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+                float finalLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+                color = clamp(mix(vec3(finalLuma), color, 1.22), vec3(0.0), vec3(1.0));
+                color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.0));
                 float grain = hash21(gl_FragCoord.xy + vec2(17.0, 43.0)) - 0.5;
                 color += vec3(grain * 0.003);
-                outColor = vec4(color, 1.0);
+                outColor = vec4(clamp(color, vec3(0.0), vec3(1.0)), 1.0);
             }
         `;
         const vertex = createShader(gl, gl.VERTEX_SHADER, vertexSource);
@@ -1054,6 +1107,7 @@
             cameraForward: gl.getUniformLocation(viewer.program, 'uCameraForward'),
             cameraRight: gl.getUniformLocation(viewer.program, 'uCameraRight'),
             cameraUp: gl.getUniformLocation(viewer.program, 'uCameraUp'),
+            radii: gl.getUniformLocation(viewer.program, 'uNebulaRadii'),
             tanFov: gl.getUniformLocation(viewer.program, 'uTanFov'),
             time: gl.getUniformLocation(viewer.program, 'uTime'),
             density: gl.getUniformLocation(viewer.program, 'uDensity'),
@@ -1067,7 +1121,7 @@
         elements.canvas.hidden = false;
         elements.fallback.hidden = true;
         elements.loading.hidden = true;
-        elements.status.textContent = 'Drag to look · scroll or pinch to fly · F toggles auto-flight · artistic clouds and stars';
+        elements.status.textContent = 'Outside the nebula · drag to look · scroll, pinch, or press W to fly through';
         updateModeButtons();
         draw();
         requestRender();
@@ -1087,10 +1141,11 @@
         gl.uniform3f(viewer.locations.cameraForward, ...basis.forward);
         gl.uniform3f(viewer.locations.cameraRight, ...basis.right);
         gl.uniform3f(viewer.locations.cameraUp, ...basis.up);
+        gl.uniform3f(viewer.locations.radii, ...NEBULA_RADII);
         gl.uniform1f(viewer.locations.tanFov, 0.72);
         gl.uniform1f(viewer.locations.time, viewer.reducedMotion ? 0 : viewer.time);
-        gl.uniform1f(viewer.locations.density, 4.2);
-        gl.uniform1f(viewer.locations.exposure, 1.35);
+        gl.uniform1f(viewer.locations.density, 5.8);
+        gl.uniform1f(viewer.locations.exposure, 1.08);
         gl.uniform1f(viewer.locations.steps, viewer.renderSteps);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_3D, viewer.texture);
@@ -1176,8 +1231,10 @@
         viewer.time = 0;
         viewer.lastDrawTime = 0;
         viewer.autoFlight = false;
-        viewer.position = [0, 0, 3.8];
+        viewer.position = [...APPROACH_POSITION];
         viewer.travel = 0;
+        viewer.insideNebula = false;
+        viewer.hasEnteredNebula = false;
         viewer.depthScale = FIXED_DEPTH;
         viewer.buffers = null;
         viewer.locations = null;
