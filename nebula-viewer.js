@@ -1,6 +1,8 @@
 (() => {
     const POINT_RESOLUTION = 180;
     const MAX_POINTS = 18000;
+    const VOLUME_SIZE = 48;
+    const SOURCE_RESOLUTION = 128;
     const DEFAULT_DEPTH = 85;
     const MIN_ZOOM = 0.65;
     const MAX_ZOOM = 2.5;
@@ -20,13 +22,17 @@
         image: null,
         gl: null,
         program: null,
+        texture: null,
+        rendererType: 'points',
+        time: 0,
+        lastDrawTime: 0,
         buffers: null,
         locations: null,
         pointCount: 0,
         aspect: 1,
         baseDistance: 4,
-        rotationX: -0.18,
-        rotationY: 0.35,
+        rotationX: 0.32,
+        rotationY: 0.65,
         zoom: 1,
         depthScale: DEFAULT_DEPTH / 100,
         autoRotate: false,
@@ -89,13 +95,13 @@
     function renderGallery() {
         if (!elements.gallery) return;
         elements.gallery.innerHTML = viewer.targets.map(target => `
-            <button class="nebula-tile" type="button" data-nebula-target="${escapeHtml(target.key)}" aria-label="Open dot-colour hologram of ${escapeHtml(target.name)}">
+            <button class="nebula-tile" type="button" data-nebula-target="${escapeHtml(target.key)}" aria-label="Open volumetric 3D render of ${escapeHtml(target.name)}">
                 <img src="${escapeHtml(target.image)}" alt="" loading="lazy" decoding="async">
                 <span class="nebula-tile-shade" aria-hidden="true"></span>
                 <span class="nebula-tile-content">
                     <span class="nebula-tile-name">${escapeHtml(target.name)}</span>
                     <span class="nebula-tile-id">${escapeHtml(target.id)}</span>
-                    <span class="nebula-tile-cta">✦ Dot hologram</span>
+                    <span class="nebula-tile-cta">✦ 3D volume</span>
                 </span>
             </button>
         `).join('');
@@ -215,6 +221,8 @@
         viewer.mode = '3d';
         viewer.image = null;
         viewer.autoRotate = false;
+        viewer.time = 0;
+        viewer.lastDrawTime = 0;
         viewer.depthScale = DEFAULT_DEPTH / 100;
         viewer.pointers.clear();
         resetView();
@@ -224,7 +232,7 @@
         document.body.classList.add('viewer-open');
         document.body.style.overflow = 'hidden';
         elements.nebulaViewerTitle.textContent = target.name;
-        elements.nebulaViewerSubtitle.textContent = `${target.id} · interactive dot-colour hologram`;
+        elements.nebulaViewerSubtitle.textContent = `${target.id} · interactive volumetric 3D render`;
         elements.window.textContent = formatOpportunity(opportunity);
         elements.imageNote.textContent = [target.imageTitle, target.imageNote].filter(Boolean).join(' · ');
         elements.creditLink.textContent = target.imageCredit || 'Image credit';
@@ -240,7 +248,7 @@
         elements.fallback.hidden = false;
         elements.canvas.hidden = true;
         elements.loading.hidden = false;
-        elements.loading.textContent = 'Sampling image colours into dots…';
+        elements.loading.textContent = 'Building a volumetric light field…';
         updateModeButtons();
         elements.closeButton.focus({ preventScroll: true });
 
@@ -248,11 +256,13 @@
         viewer.image = image;
         image.onload = () => {
             if (!viewer.open || token !== viewer.loadToken) return;
-            elements.loading.hidden = true;
             if (viewer.mode === '2d') {
+                elements.loading.hidden = true;
                 showFallback('Showing the original 2D image.');
                 return;
             }
+            elements.loading.hidden = false;
+            elements.loading.textContent = 'Building a volumetric light field…';
             setupGL(image);
         };
         image.onerror = () => {
@@ -287,7 +297,7 @@
         elements.canvas.hidden = true;
         elements.fallback.hidden = false;
         elements.loading.hidden = true;
-        elements.status.textContent = message || 'The hologram is unavailable in this browser. Showing the original 2D image.';
+        elements.status.textContent = message || 'The volumetric renderer is unavailable in this browser. Showing the original 2D image.';
         updateModeButtons();
     }
 
@@ -306,11 +316,11 @@
                 elements.fallback.hidden = false;
                 elements.canvas.hidden = true;
                 elements.loading.hidden = false;
-                elements.loading.textContent = 'Sampling image colours into dots…';
+                elements.loading.textContent = 'Building a volumetric light field…';
                 updateModeButtons();
             }
         } else {
-            showFallback('Showing the original 2D image. Select “Show dot hologram” to return.');
+            showFallback('Showing the original 2D image. Select “Show 3D volume” to return.');
         }
     }
 
@@ -318,7 +328,7 @@
         if (!elements.mode) return;
         const is2d = viewer.mode === '2d';
         const hasGL = Boolean(viewer.gl && viewer.program);
-        elements.mode.textContent = is2d ? 'Show dot hologram' : '2D image';
+        elements.mode.textContent = is2d ? 'Show 3D volume' : '2D image';
         elements.mode.setAttribute('aria-pressed', String(is2d));
         elements.depth.disabled = is2d || !hasGL;
         elements.rotate.disabled = is2d || !hasGL || viewer.reducedMotion;
@@ -337,8 +347,8 @@
     }
 
     function resetView() {
-        viewer.rotationX = -0.18;
-        viewer.rotationY = 0.35;
+        viewer.rotationX = 0.32;
+        viewer.rotationY = 0.65;
         viewer.zoom = 1;
     }
 
@@ -461,6 +471,12 @@
     function renderFrame(time) {
         viewer.frame = null;
         if (!viewer.open || viewer.mode !== '3d' || !viewer.gl || document.hidden) return;
+        if (viewer.autoRotate && viewer.rendererType === 'volume' && viewer.lastDrawTime && time - viewer.lastDrawTime < 32) {
+            viewer.frame = requestAnimationFrame(renderFrame);
+            return;
+        }
+        viewer.lastDrawTime = time;
+        viewer.time = time * 0.001;
         if (viewer.autoRotate && !viewer.reducedMotion) {
             const delta = viewer.lastFrameTime ? Math.min(40, time - viewer.lastFrameTime) : 16;
             viewer.rotationY += delta * 0.00018;
@@ -484,7 +500,7 @@
         return shader;
     }
 
-    function createProgram(gl) {
+    function createPointProgram(gl) {
         const vertexSource = `
             attribute vec3 aPosition;
             attribute vec3 aColor;
@@ -622,7 +638,7 @@
                 }
             }
         }
-        if (!candidates.length) throw new Error('No visible pixels available for the hologram');
+        if (!candidates.length) throw new Error('No visible pixels available for the volume');
         const selected = candidates.length > MAX_POINTS
             ? Array.from({ length: MAX_POINTS }, (_, index) => candidates[Math.floor(index * candidates.length / MAX_POINTS)])
             : candidates;
@@ -665,13 +681,325 @@
         };
     }
 
-    function setupGL(image) {
+    function lerp(a, b, t) {
+        return a + (b - a) * t;
+    }
+
+    function hash3(x, y, z) {
+        let hash = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1442695041);
+        hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+        return ((hash ^ (hash >>> 16)) >>> 0) / 4294967295;
+    }
+
+    function noise3(x, y, z) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const iz = Math.floor(z);
+        const fx = x - ix;
+        const fy = y - iy;
+        const fz = z - iz;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uy = fy * fy * (3 - 2 * fy);
+        const uz = fz * fz * (3 - 2 * fz);
+        const n000 = hash3(ix, iy, iz);
+        const n100 = hash3(ix + 1, iy, iz);
+        const n010 = hash3(ix, iy + 1, iz);
+        const n110 = hash3(ix + 1, iy + 1, iz);
+        const n001 = hash3(ix, iy, iz + 1);
+        const n101 = hash3(ix + 1, iy, iz + 1);
+        const n011 = hash3(ix, iy + 1, iz + 1);
+        const n111 = hash3(ix + 1, iy + 1, iz + 1);
+        const x00 = lerp(n000, n100, ux);
+        const x10 = lerp(n010, n110, ux);
+        const x01 = lerp(n001, n101, ux);
+        const x11 = lerp(n011, n111, ux);
+        return lerp(lerp(x00, x10, uy), lerp(x01, x11, uy), uz);
+    }
+
+    function fbm(x, y, z) {
+        return noise3(x, y, z) * 0.55
+            + noise3(x * 2.03 + 17.1, y * 2.03 + 9.2, z * 2.03 + 4.7) * 0.3
+            + noise3(x * 4.01 + 3.4, y * 4.01 + 21.7, z * 4.01 + 13.5) * 0.15;
+    }
+
+    function sampleChannel(channel, width, height, u, v) {
+        const x = clamp(u, 0, 1) * (width - 1);
+        const y = clamp(v, 0, 1) * (height - 1);
+        const x0 = Math.floor(x);
+        const y0 = Math.floor(y);
+        const x1 = Math.min(width - 1, x0 + 1);
+        const y1 = Math.min(height - 1, y0 + 1);
+        const fx = x - x0;
+        const fy = y - y0;
+        return lerp(
+            lerp(channel[y0 * width + x0], channel[y0 * width + x1], fx),
+            lerp(channel[y1 * width + x0], channel[y1 * width + x1], fx),
+            fy
+        );
+    }
+
+    function createVolume(image) {
+        const naturalWidth = image.naturalWidth || image.width;
+        const naturalHeight = image.naturalHeight || image.height;
+        if (!naturalWidth || !naturalHeight) throw new Error('Image has no dimensions');
+        const scale = Math.min(1, SOURCE_RESOLUTION / Math.max(naturalWidth, naturalHeight));
+        const width = Math.max(16, Math.round(naturalWidth * scale));
+        const height = Math.max(16, Math.round(naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('2D canvas is unavailable');
+        context.drawImage(image, 0, 0, width, height);
+        const pixels = context.getImageData(0, 0, width, height).data;
+        const red = new Float32Array(width * height);
+        const green = new Float32Array(width * height);
+        const blue = new Float32Array(width * height);
+        const luminance = new Float32Array(width * height);
+        for (let i = 0; i < luminance.length; i += 1) {
+            const offset = i * 4;
+            red[i] = pixels[offset] / 255;
+            green[i] = pixels[offset + 1] / 255;
+            blue[i] = pixels[offset + 2] / 255;
+            luminance[i] = red[i] * 0.2126 + green[i] * 0.7152 + blue[i] * 0.0722;
+        }
+        const soft = blurLuminance(blurLuminance(luminance, width, height), width, height);
+        const size = VOLUME_SIZE;
+        const data = new Uint8Array(size * size * size * 4);
+        for (let z = 0; z < size; z += 1) {
+            const nz = (z / (size - 1)) * 2 - 1;
+            for (let y = 0; y < size; y += 1) {
+                const ny = (y / (size - 1)) * 2 - 1;
+                for (let x = 0; x < size; x += 1) {
+                    const nx = (x / (size - 1)) * 2 - 1;
+                    const offset = (x + size * (y + size * z)) * 4;
+                    const radius = Math.sqrt(nx * nx + ny * ny + nz * nz);
+                    if (radius >= 1) continue;
+                    const envelope = Math.pow(1 - radius, 1.35);
+                    const central = Math.exp(-nz * nz * 2.4);
+                    const warp = (noise3(nx * 2.1 + 13.2, ny * 2.1 + 4.8, nz * 2.1 + 7.6) - 0.5) * 0.12;
+                    const u = clamp(0.5 + nx * 0.5 / (1 + 0.16 * nz) + warp, 0, 1);
+                    const v = clamp(0.5 - ny * 0.5 / (1 + 0.16 * nz) - warp * 0.6, 0, 1);
+                    const r = sampleChannel(red, width, height, u, v);
+                    const g = sampleChannel(green, width, height, u, v);
+                    const b = sampleChannel(blue, width, height, u, v);
+                    const lum = sampleChannel(luminance, width, height, u, v);
+                    const structure = sampleChannel(soft, width, height, u, v);
+                    const cloud = fbm(nx * 2.5 + 4.1, ny * 2.5 + 7.3, nz * 2.5 + 1.9);
+                    const ridge = Math.pow(1 - Math.abs(cloud * 2 - 1), 2.2);
+                    const texture = clamp(cloud * 0.65 + ridge * 0.35, 0, 1);
+                    const imageDensity = clamp(structure * 0.72 + lum * 0.28, 0, 1);
+                    const core = imageDensity * (0.25 + central * 1.65);
+                    const wisps = (1 - central) * 0.28 * texture;
+                    const density = clamp(envelope * (core * 1.35 + wisps + 0.018) * (0.4 + texture * 1.1), 0, 1);
+                    const centerLight = Math.max(0, 1 - radius);
+                    const outer = 1 - centerLight;
+                    const directional = clamp(0.58 + (-nx * 0.25 + ny * 0.35 + nz * 0.45) * 0.35, 0.25, 1);
+                    const star = hash01(offset + 91) > 0.9992 && lum > 0.12;
+                    const light = directional * (0.75 + texture * 0.45);
+                    data[offset] = Math.round((star ? 1 : clamp((r * 0.88 + centerLight * 0.1 + outer * 0.015) * light, 0, 1)) * 255);
+                    data[offset + 1] = Math.round((star ? 1 : clamp((g * 0.88 + centerLight * 0.045 + outer * 0.025) * light, 0, 1)) * 255);
+                    data[offset + 2] = Math.round((star ? 1 : clamp((b * 0.88 + centerLight * 0.025 + outer * 0.16) * light, 0, 1)) * 255);
+                    data[offset + 3] = Math.round((star ? Math.max(density, 0.85) : density) * 255);
+                }
+            }
+        }
+        return { data, size };
+    }
+
+    function createVolumeProgram(gl) {
+        const vertexSource = `#version 300 es
+            in vec2 aPosition;
+            out vec2 vUv;
+            void main() {
+                vUv = aPosition * 0.5 + 0.5;
+                gl_Position = vec4(aPosition, 0.0, 1.0);
+            }
+        `;
+        const fragmentSource = `#version 300 es
+            precision highp float;
+            precision highp sampler3D;
+            in vec2 vUv;
+            out vec4 outColor;
+            uniform sampler3D uVolume;
+            uniform vec2 uResolution;
+            uniform vec2 uOrbit;
+            uniform float uDistance;
+            uniform float uTanFov;
+            uniform float uTime;
+            uniform float uDensity;
+            uniform float uExposure;
+            uniform vec3 uRadii;
+
+            float hash21(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+
+            float starLayer(vec2 uv, float scale, float threshold) {
+                vec2 cell = floor(uv * scale);
+                vec2 local = fract(uv * scale) - 0.5;
+                float rnd = hash21(cell);
+                float star = step(threshold, rnd);
+                float glow = 1.0 - smoothstep(0.0, 0.16, length(local));
+                float twinkle = 0.78 + 0.22 * sin(uTime * (0.7 + rnd) + rnd * 30.0);
+                return star * glow * twinkle;
+            }
+
+            void main() {
+                vec2 uv = vUv * 2.0 - 1.0;
+                uv.x *= uResolution.x / max(1.0, uResolution.y);
+                float elevation = uOrbit.x;
+                float azimuth = uOrbit.y;
+                vec3 ro = uDistance * vec3(
+                    cos(elevation) * sin(azimuth),
+                    sin(elevation),
+                    cos(elevation) * cos(azimuth)
+                );
+                vec3 forward = normalize(-ro);
+                vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+                vec3 up = normalize(cross(right, forward));
+                vec3 rd = normalize(forward + right * uv.x * uTanFov + up * uv.y * uTanFov);
+                vec3 background = mix(vec3(0.004, 0.007, 0.02), vec3(0.018, 0.008, 0.04), vUv.y);
+                background += vec3(0.55, 0.7, 1.0) * starLayer(vUv, 180.0, 0.985);
+                background += vec3(1.0, 0.75, 0.55) * starLayer(vUv + vec2(0.37), 320.0, 0.994) * 0.7;
+                vec3 scaledRo = ro / uRadii;
+                vec3 scaledRd = rd / uRadii;
+                float a = dot(scaledRd, scaledRd);
+                float b = dot(scaledRo, scaledRd);
+                float c = dot(scaledRo, scaledRo) - 1.0;
+                float h = b * b - a * c;
+                vec3 color = background;
+                if (h > 0.0) {
+                    float root = sqrt(h);
+                    float t0 = max(0.0, (-b - root) / a);
+                    float t1 = (-b + root) / a;
+                    if (t1 > t0) {
+                        float stepLength = (t1 - t0) / 48.0;
+                        float jitter = hash21(gl_FragCoord.xy);
+                        float transmittance = 1.0;
+                        vec3 volumeColor = vec3(0.0);
+                        for (int i = 0; i < 48; i++) {
+                            float t = t0 + (float(i) + jitter) * stepLength;
+                            vec3 p = scaledRo + scaledRd * t;
+                            vec3 uvw = p * 0.5 + 0.5;
+                            if (any(lessThan(uvw, vec3(0.0))) || any(greaterThan(uvw, vec3(1.0)))) continue;
+                            vec4 voxel = texture(uVolume, uvw);
+                            float density = voxel.a;
+                            if (density < 0.003) continue;
+                            float sigma = density * uDensity * stepLength;
+                            float alpha = 1.0 - exp(-sigma);
+                            float core = pow(max(0.0, 1.0 - length(p)), 2.0);
+                            float light = 0.72 + 0.28 * sin(p.x * 3.0 + p.y * 2.0 + p.z * 4.0 + uTime * 0.15);
+                            vec3 emission = voxel.rgb * (0.55 + density * 1.5 + core * 0.5) * light;
+                            volumeColor += transmittance * emission * alpha * uExposure;
+                            transmittance *= exp(-sigma * 0.35);
+                            if (transmittance < 0.025) break;
+                        }
+                        color = volumeColor + background * transmittance;
+                    }
+                }
+                float vignette = 1.0 - 0.28 * dot(uv * 0.55, uv * 0.55);
+                color *= clamp(vignette, 0.55, 1.0);
+                color = 1.0 - exp(-color * 1.15);
+                color = pow(max(color, vec3(0.0)), vec3(0.88));
+                outColor = vec4(color, 1.0);
+            }
+        `;
+        const vertex = createShader(gl, gl.VERTEX_SHADER, vertexSource);
+        const fragment = createShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex);
+        gl.attachShader(program, fragment);
+        gl.linkProgram(program);
+        gl.deleteShader(vertex);
+        gl.deleteShader(fragment);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            const message = gl.getProgramInfoLog(program) || 'Volume shader linking failed';
+            gl.deleteProgram(program);
+            throw new Error(message);
+        }
+        return program;
+    }
+
+    function setupVolumeGL(gl, image) {
+        cleanupGL();
+        viewer.gl = gl;
+        viewer.program = createVolumeProgram(gl);
+        const volume = createVolume(image);
+        viewer.texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_3D, viewer.texture);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, volume.size, volume.size, volume.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, volume.data);
+        viewer.buffers = { quad: gl.createBuffer() };
+        gl.bindBuffer(gl.ARRAY_BUFFER, viewer.buffers.quad);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+            -1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1,
+        ]), gl.STATIC_DRAW);
+        viewer.rendererType = 'volume';
+        viewer.pointCount = 0;
+        viewer.baseDistance = 4.1;
+        viewer.autoRotate = !viewer.reducedMotion;
+        viewer.time = 0;
+        viewer.lastFrameTime = 0;
+        viewer.lastDrawTime = 0;
+        viewer.locations = {
+            position: gl.getAttribLocation(viewer.program, 'aPosition'),
+            resolution: gl.getUniformLocation(viewer.program, 'uResolution'),
+            orbit: gl.getUniformLocation(viewer.program, 'uOrbit'),
+            distance: gl.getUniformLocation(viewer.program, 'uDistance'),
+            tanFov: gl.getUniformLocation(viewer.program, 'uTanFov'),
+            time: gl.getUniformLocation(viewer.program, 'uTime'),
+            density: gl.getUniformLocation(viewer.program, 'uDensity'),
+            exposure: gl.getUniformLocation(viewer.program, 'uExposure'),
+            radii: gl.getUniformLocation(viewer.program, 'uRadii'),
+            volume: gl.getUniformLocation(viewer.program, 'uVolume'),
+        };
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        viewer.mode = '3d';
+        elements.canvas.hidden = false;
+        elements.fallback.hidden = true;
+        elements.loading.hidden = true;
+        elements.status.textContent = 'Drag to orbit · scroll or pinch to zoom · volumetric light, color, and depth';
+        updateModeButtons();
+        draw();
+        requestRender();
+    }
+
+    function drawVolume() {
+        const gl = viewer.gl;
+        if (!gl || !viewer.program || !viewer.locations || viewer.rendererType !== 'volume') return;
+        resizeCanvas();
+        gl.viewport(0, 0, elements.canvas.width, elements.canvas.height);
+        gl.clearColor(0.002, 0.003, 0.012, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(viewer.program);
+        gl.uniform2f(viewer.locations.resolution, elements.canvas.width, elements.canvas.height);
+        gl.uniform2f(viewer.locations.orbit, viewer.rotationX, viewer.rotationY);
+        gl.uniform1f(viewer.locations.distance, viewer.baseDistance * viewer.zoom);
+        gl.uniform1f(viewer.locations.tanFov, 0.55);
+        gl.uniform1f(viewer.locations.time, viewer.reducedMotion ? 0 : viewer.time);
+        gl.uniform1f(viewer.locations.density, 5.5);
+        gl.uniform1f(viewer.locations.exposure, 1.35);
+        gl.uniform3f(viewer.locations.radii, 1.25, 0.95, 0.55 + viewer.depthScale * 0.85);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_3D, viewer.texture);
+        gl.uniform1i(viewer.locations.volume, 0);
+        bindAttribute(gl, viewer.buffers.quad, viewer.locations.position, 2);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    function setupPointGL(image) {
         try {
             cleanupGL();
             const gl = elements.canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false })
                 || elements.canvas.getContext('experimental-webgl');
             if (!gl) throw new Error('WebGL is unavailable');
-            const program = createProgram(gl);
+            const program = createPointProgram(gl);
             const pointCloud = createPointCloud(image);
             const buffers = {
                 position: gl.createBuffer(),
@@ -688,6 +1016,9 @@
             gl.bindBuffer(gl.ARRAY_BUFFER, buffers.size);
             gl.bufferData(gl.ARRAY_BUFFER, pointCloud.sizes, gl.STATIC_DRAW);
             viewer.gl = gl;
+            viewer.rendererType = 'points';
+            viewer.texture = null;
+            viewer.autoRotate = false;
             viewer.program = program;
             viewer.buffers = buffers;
             viewer.pointCount = pointCloud.count;
@@ -712,14 +1043,14 @@
             elements.canvas.hidden = false;
             elements.fallback.hidden = true;
             elements.loading.hidden = true;
-            elements.status.textContent = 'Drag to orbit · scroll or pinch to zoom · colored dots sampled from the image';
+            elements.status.textContent = 'Drag to orbit · scroll or pinch to zoom · particle fallback · colored dots sampled from the image';
             updateModeButtons();
             draw();
             requestRender();
         } catch (error) {
-            console.warn('Nebula hologram fallback:', error.message);
+            console.warn('Nebula renderer fallback:', error.message);
             cleanupGL();
-            showFallback('The hologram is unavailable in this browser or the image cannot be read here. Showing the original 2D image.');
+            showFallback('The volumetric renderer is unavailable in this browser or the image cannot be read here. Showing the original 2D image.');
         }
     }
 
@@ -729,10 +1060,16 @@
             if (viewer.buffers) {
                 Object.values(viewer.buffers).forEach(buffer => gl.deleteBuffer(buffer));
             }
+            if (viewer.texture) gl.deleteTexture(viewer.texture);
             if (viewer.program) gl.deleteProgram(viewer.program);
         }
         viewer.gl = null;
         viewer.program = null;
+        viewer.texture = null;
+        viewer.rendererType = 'points';
+        viewer.time = 0;
+        viewer.lastDrawTime = 0;
+        viewer.autoRotate = false;
         viewer.buffers = null;
         viewer.locations = null;
         viewer.pointCount = 0;
@@ -802,7 +1139,9 @@
         const rectangle = elements.stage.getBoundingClientRect();
         const width = Math.max(1, Math.round(rectangle.width));
         const height = Math.max(1, Math.round(rectangle.height));
-        const ratio = Math.min(2, window.devicePixelRatio || 1);
+        const ratio = viewer.rendererType === 'volume'
+            ? Math.min(1.25, Math.max(0.75, (window.devicePixelRatio || 1) * 0.85))
+            : Math.min(2, window.devicePixelRatio || 1);
         const pixelWidth = Math.round(width * ratio);
         const pixelHeight = Math.round(height * ratio);
         if (elements.canvas.width !== pixelWidth || elements.canvas.height !== pixelHeight) {
@@ -818,7 +1157,7 @@
         gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
     }
 
-    function draw() {
+    function drawPoints() {
         const gl = viewer.gl;
         if (!gl || !viewer.program || !viewer.locations) return;
         const aspect = resizeCanvas();
@@ -840,6 +1179,26 @@
         bindAttribute(gl, viewer.buffers.alpha, viewer.locations.alpha, 1);
         bindAttribute(gl, viewer.buffers.size, viewer.locations.size, 1);
         gl.drawArrays(gl.POINTS, 0, viewer.pointCount);
+    }
+
+    function setupGL(image) {
+        const gl = elements.canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false });
+        if (!gl) {
+            setupPointGL(image);
+            return;
+        }
+        try {
+            setupVolumeGL(gl, image);
+        } catch (error) {
+            console.warn('Volumetric renderer fallback:', error.message);
+            cleanupGL();
+            showFallback('The volumetric renderer is unavailable in this browser or the image cannot be read here. Showing the original 2D image.');
+        }
+    }
+
+    function draw() {
+        if (viewer.rendererType === 'volume') drawVolume();
+        else drawPoints();
     }
 
     window.NebulaViewer = { init, open, close };
