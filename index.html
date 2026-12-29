@@ -39,6 +39,44 @@
     </header>
 
     <main class="main-content">
+        <!-- Astrophotography Night Card -->
+        <section class="card astro-card">
+            <div class="card-header">
+                <h2 class="card-title"><span class="card-icon">🌌</span> Astrophotography Outlook</h2>
+            </div>
+            <div class="astro-content">
+                <div class="astro-message" id="astro-message">
+                    <div class="loading-spinner">Calculating best night…</div>
+                </div>
+                <div class="astro-details" id="astro-details">
+                    <div class="astro-detail-item">
+                        <span class="astro-detail-label">🌙 Moon phase</span>
+                        <span class="astro-detail-value" id="moon-phase">--</span>
+                    </div>
+                    <div class="astro-detail-item">
+                        <span class="astro-detail-label">🌑 Illumination</span>
+                        <span class="astro-detail-value" id="moon-illum">--</span>
+                    </div>
+                    <div class="astro-detail-item">
+                        <span class="astro-detail-label">🌅 Sunset</span>
+                        <span class="astro-detail-value" id="sunset">--</span>
+                    </div>
+                    <div class="astro-detail-item">
+                        <span class="astro-detail-label">🌄 Sunrise</span>
+                        <span class="astro-detail-value" id="sunrise">--</span>
+                    </div>
+                </div>
+                <div class="astro-treat" id="astro-treat" hidden>
+                    <div class="treat-apod" id="treat-apod"></div>
+                    <div class="treat-links">
+                        <a href="https://science.nasa.gov/apod/" target="_blank" rel="noopener">🌌 APOD — Astronomy Picture of the Day</a>
+                        <a href="https://webbtelescope.org/images" target="_blank" rel="noopener">🔭 James Webb image gallery</a>
+                        <a href="https://science.nasa.gov/mission/roman-space-telescope/images/" target="_blank" rel="noopener">📸 Nancy Grace Roman image gallery</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- Today's Weather Card -->
         <section class="card weather-card">
             <div class="card-header">
@@ -84,8 +122,26 @@
         <section class="card forecast-card">
             <div class="card-header">
                 <h2 class="card-title"><span class="card-icon">☁️</span> Clear Window Forecast</h2>
-                <span class="card-subtitle" id="forecast-subtitle">Longest clear stretch per night · next 7 nights</span>
+                <span class="card-subtitle" id="forecast-subtitle">Model confidence · next 7 nights</span>
             </div>
+            <details class="settings-panel">
+                <summary>⚙️ Forecast settings</summary>
+                <div class="settings-grid">
+                    <label class="setting-field">
+                        <span>Clear threshold <em>% cloud — a model hour counts as clear at or below this</em></span>
+                        <input type="number" id="setting-threshold" min="0" max="100" step="5" />
+                    </label>
+                    <label class="setting-field">
+                        <span>Min clear hours <em>consecutive hours required</em></span>
+                        <input type="number" id="setting-minhours" min="1" max="12" step="1" />
+                    </label>
+                    <label class="setting-field">
+                        <span>Window ends <em>AM hour (0–6), window = sunset → this hour</em></span>
+                        <input type="number" id="setting-endhour" min="0" max="6" step="1" />
+                    </label>
+                    <button id="setting-reset" class="search-btn" type="button">Reset defaults</button>
+                </div>
+            </details>
             <div class="forecast-grid" id="forecast-grid">
                 <div class="loading-spinner">Loading forecast…</div>
             </div>
@@ -100,7 +156,8 @@
                     <span><i class="legend-swatch cloud-2"></i>41–60%</span>
                     <span><i class="legend-swatch cloud-3"></i>61–80%</span>
                     <span><i class="legend-swatch cloud-4"></i>81–100%</span>
-                    <span><i class="legend-swatch in-window"></i>Clear window</span>
+                    <span><i class="legend-swatch in-window"></i>Confident window</span>
+                    <span><i class="legend-swatch possible-window"></i>Possible window</span>
                 </div>
             </details>
         </section>
@@ -115,62 +172,6 @@
                 <img id="clearoutside-img" alt="Clear Outside forecast for current location" />
             </a>
             <p class="clearoutside-note">Official forecast image by <a href="https://clearoutside.com" target="_blank" rel="noopener">Clear Outside</a> · Updates hourly · Embed covers ~48h — click image for the full 7-day interactive forecast with seeing & darkness rows</p>
-        </section>
-
-        <!-- Astrophotography Night Card -->
-        <section class="card astro-card">
-            <div class="card-header">
-                <h2 class="card-title"><span class="card-icon">🌌</span> Astrophotography Outlook</h2>
-            </div>
-            <div class="astro-content">
-                <div class="astro-message" id="astro-message">
-                    <div class="loading-spinner">Calculating best night…</div>
-                </div>
-                <details class="knobs">
-                    <summary>⚙️ Tweak forecast knobs</summary>
-                    <div class="knobs-grid">
-                        <label class="knob">
-                            <span>Clear threshold <em>% cloud — an hour counts as clear at or below this</em></span>
-                            <input type="number" id="knob-threshold" min="0" max="100" step="5" />
-                        </label>
-                        <label class="knob">
-                            <span>Min clear hours <em>consecutive hours required</em></span>
-                            <input type="number" id="knob-minhours" min="1" max="12" step="1" />
-                        </label>
-                        <label class="knob">
-                            <span>Window ends <em>AM hour (0–6), window = sunset → this hour</em></span>
-                            <input type="number" id="knob-endhour" min="0" max="6" step="1" />
-                        </label>
-                        <button id="knob-reset" class="search-btn" type="button">Reset defaults</button>
-                    </div>
-                </details>
-                <div class="astro-details" id="astro-details">
-                    <div class="astro-detail-item">
-                        <span class="astro-detail-label">🌙 Moon phase</span>
-                        <span class="astro-detail-value" id="moon-phase">--</span>
-                    </div>
-                    <div class="astro-detail-item">
-                        <span class="astro-detail-label">🌑 Illumination</span>
-                        <span class="astro-detail-value" id="moon-illum">--</span>
-                    </div>
-                    <div class="astro-detail-item">
-                        <span class="astro-detail-label">🌅 Sunset</span>
-                        <span class="astro-detail-value" id="sunset">--</span>
-                    </div>
-                    <div class="astro-detail-item">
-                        <span class="astro-detail-label">🌄 Sunrise</span>
-                        <span class="astro-detail-value" id="sunrise">--</span>
-                    </div>
-                </div>
-                <div class="astro-treat" id="astro-treat" hidden>
-                    <div class="treat-apod" id="treat-apod"></div>
-                    <div class="treat-links">
-                        <a href="https://science.nasa.gov/apod/" target="_blank" rel="noopener">🌌 APOD — Astronomy Picture of the Day</a>
-                        <a href="https://webbtelescope.org/images" target="_blank" rel="noopener">🔭 James Webb image gallery</a>
-                        <a href="https://science.nasa.gov/mission/roman-space-telescope/images/" target="_blank" rel="noopener">📸 Nancy Grace Roman image gallery</a>
-                    </div>
-                </div>
-            </div>
         </section>
 
         <section class="card target-card">

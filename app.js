@@ -8,6 +8,17 @@ const DEFAULT_SETTINGS = {
     windowEndHour: 2,
 };
 
+const WEATHER_MODELS = [
+    'gfs_seamless',
+    'ecmwf_ifs025',
+    'icon_seamless',
+    'ukmo_seamless',
+    'metno_seamless',
+    'gem_seamless',
+];
+
+const CONSENSUS_VOTES = 4;
+
 const state = {
     lat: null,
     lon: null,
@@ -182,6 +193,41 @@ const WMO_CODES = {
     99: { desc: 'Thunderstorm + hail', icon: '⛈️' },
 };
 
+function median(values) {
+    const numeric = values.filter(Number.isFinite).sort((a, b) => a - b);
+    if (!numeric.length) return null;
+    const middle = Math.floor(numeric.length / 2);
+    return numeric.length % 2
+        ? numeric[middle]
+        : (numeric[middle - 1] + numeric[middle]) / 2;
+}
+
+function medianText(values) {
+    const present = values.filter(Boolean).sort();
+    return present.length ? present[Math.floor(present.length / 2)] : null;
+}
+
+function normalizeModelData(data) {
+    const modelKeys = WEATHER_MODELS.map(model => `cloud_cover_${model}`);
+    data.modelClouds = data.hourly.time.map((_, index) =>
+        modelKeys.map(key => data.hourly[key]?.[index]).filter(Number.isFinite)
+    );
+    data.modelCount = WEATHER_MODELS.length;
+    data.hourly.cloud_cover = data.modelClouds.map(values => median(values) ?? 100);
+
+    const aggregateDaily = (key, text = false) => data.daily.time.map((_, index) => {
+        const values = WEATHER_MODELS
+            .map(model => data.daily[`${key}_${model}`]?.[index])
+            .filter(value => value != null);
+        return text ? medianText(values) : median(values);
+    });
+
+    data.daily.sunrise = aggregateDaily('sunrise', true);
+    data.daily.sunset = aggregateDaily('sunset', true);
+    data.daily.uv_index_max = aggregateDaily('uv_index_max');
+    return data;
+}
+
 async function fetchWeather() {
     const url = new URL('https://api.open-meteo.com/v1/forecast');
     url.searchParams.set('latitude', state.lat);
@@ -195,12 +241,13 @@ async function fetchWeather() {
         'sunrise', 'sunset', 'uv_index_max'
     ].join(','));
     url.searchParams.set('hourly', 'cloud_cover');
+    url.searchParams.set('models', WEATHER_MODELS.join(','));
     url.searchParams.set('timezone', 'auto');
     url.searchParams.set('forecast_days', '8');
 
     const res = await fetch(url);
     if (!res.ok) throw new Error('Weather fetch failed');
-    return res.json();
+    return normalizeModelData(await res.json());
 }
 
 function renderWeather(data) {
@@ -222,8 +269,11 @@ function renderWeather(data) {
 }
 
 function windowRating(night) {
-    const w = night.bestWindow;
-    if (!w) {
+    const confident = night.bestWindow;
+    const possible = !confident && night.possibleWindow ? night.possibleWindow : null;
+    const window = confident || possible;
+
+    if (!window) {
         return {
             label: night.clearRunHours > 0 ? `${night.clearRunHours}h max` : 'Cloudy',
             class: 'rating-poor',
@@ -231,11 +281,16 @@ function windowRating(night) {
             hours: night.clearRunHours,
         };
     }
+
+    if (possible) {
+        return { label: 'Possible', class: 'rating-possible', barClass: 'partly', hours: possible.hours };
+    }
+
     let label, cls;
-    if (w.hours >= 4 && w.avgCloud <= 20) { label = 'Excellent'; cls = 'rating-excellent'; }
-    else if (w.hours >= 3 || w.avgCloud <= 15) { label = 'Good'; cls = 'rating-good'; }
+    if (window.hours >= 4 && window.avgCloud <= 20) { label = 'Excellent'; cls = 'rating-excellent'; }
+    else if (window.hours >= 3 || window.avgCloud <= 15) { label = 'Good'; cls = 'rating-good'; }
     else { label = 'Fair'; cls = 'rating-fair'; }
-    return { label, class: cls, barClass: 'clear', hours: w.hours };
+    return { label, class: cls, barClass: 'clear', hours: window.hours };
 }
 
 function renderForecast(nights, best, settings) {
@@ -246,7 +301,7 @@ function renderForecast(nights, best, settings) {
     const fmtTime = (d) => d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
 
     document.getElementById('forecast-subtitle').textContent =
-        `Longest clear stretch per night · sunset → ${settings.windowEndHour} AM`;
+        `Model confidence · sunset → ${settings.windowEndHour} AM`;
 
     nights.forEach((night, idx) => {
         const date = new Date(`${night.date}T12:00:00`);
@@ -254,15 +309,16 @@ function renderForecast(nights, best, settings) {
         const dayName = idx === 0 ? 'Tonight' : dayNames[date.getDay()];
         const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         const isBest = best && best.date === night.date;
-        const w = night.bestWindow;
+        const isPossible = !night.bestWindow && night.possibleWindow;
+        const w = night.bestWindow || night.possibleWindow;
         const tooltip = w
-            ? `${w.hours}h clear · ${fmtTime(w.start)}–${fmtTime(w.end)} · avg cloud ${w.avgCloud}%`
+            ? `${formatAgreement(w)} · ${w.hours}h ${isPossible ? 'possible' : 'clear'} · ${fmtTime(w.start)}–${fmtTime(w.end)} · median cloud ${w.avgCloud}%`
             : night.clearRunHours > 0
-                ? `Best clear run only ${night.clearRunHours}h (need ${settings.minClearHours}h+)`
-                : `No clear hours between sunset and ${settings.windowEndHour} AM`;
+                ? `Best supported run only ${night.clearRunHours}h (need ${settings.minClearHours}h+)`
+                : `No model-supported hours between sunset and ${settings.windowEndHour} AM`;
 
         const el = document.createElement('div');
-        el.className = 'forecast-day' + (isBest ? ' recommended' : '');
+        el.className = 'forecast-day' + (isBest ? ' recommended' : '') + (isPossible ? ' possible' : '');
         el.title = tooltip;
         el.innerHTML = `
             <span class="forecast-day-name">${isBest ? '⭐ ' : ''}${dayName}</span>
@@ -322,10 +378,17 @@ function renderHeatmap(nights, best, data) {
             const cloud = sample.cloud == null ? 100 : Math.round(sample.cloud);
             const level = cloud <= 20 ? 0 : cloud <= 40 ? 1 : cloud <= 60 ? 2 : cloud <= 80 ? 3 : 4;
             const inWindow = night.bestWindow && sample.time >= night.bestWindow.start && sample.time < night.bestWindow.end;
+            const inPossible = !night.bestWindow && night.possibleWindow && sample.time >= night.possibleWindow.start && sample.time < night.possibleWindow.end;
             const past = idx === 0 && sample.time < now;
-            const classes = ['heatmap-cell', `cloud-${level}`, inWindow ? 'in-window' : '', past ? 'past' : ''].filter(Boolean).join(' ');
+            const classes = ['heatmap-cell', `cloud-${level}`, inWindow ? 'in-window' : '', inPossible ? 'possible-window' : '', past ? 'past' : ''].filter(Boolean).join(' ');
             const timeLabel = sample.iso.slice(11, 16);
-            const tooltip = `${night.date} ${timeLabel} · ${cloud}% cloud${inWindow ? ' · clear window' : ''}`;
+            const voteText = sample.modelCount > 1 ? ` · ${sample.clearVotes}/${sample.modelCount} models below threshold` : '';
+            const windowText = inWindow
+                ? ` · ${formatAgreement(night.bestWindow)}`
+                : inPossible
+                    ? ` · possible: ${formatAgreement(night.possibleWindow)}`
+                    : '';
+            const tooltip = `${night.date} ${timeLabel} · ${cloud}% median cloud${voteText}${windowText}`;
             html += `<div class="${classes}" title="${tooltip}">${cloud}</div>`;
         });
     });
@@ -422,7 +485,8 @@ function findTargetOpportunities(nights, data, location, settings, catalog = TAR
     const opportunities = [];
 
     nights.forEach(night => {
-        const clearHours = night.bestWindow?.clearHours || [];
+        const window = night.bestWindow || night.possibleWindow;
+        const clearHours = window?.clearHours || [];
         if (!clearHours.length) return;
 
         catalog.forEach(target => {
@@ -445,12 +509,20 @@ function findTargetOpportunities(nights, data, location, settings, catalog = TAR
                 hours: run.length,
                 maxAltitude: Math.max(...run.map(sample => sample.altitude)),
                 avgCloud: Math.round(run.reduce((sum, sample) => sum + sample.cloud, 0) / run.length),
+                confidence: window.confidence,
+                legacy: window.legacy,
+                minVotes: window.minVotes,
+                maxVotes: window.maxVotes,
+                modelCount: window.modelCount,
             });
         });
     });
 
+    const confidenceRank = { confident: 0, possible: 1, legacy: 2 };
     return opportunities.sort((a, b) =>
+        confidenceRank[a.confidence] - confidenceRank[b.confidence] ||
         b.hours - a.hours ||
+        b.agreementLevel - a.agreementLevel ||
         b.maxAltitude - a.maxAltitude ||
         a.avgCloud - b.avgCloud
     );
@@ -469,7 +541,7 @@ function renderTargetPlanner(opportunities, data) {
     const container = document.getElementById('target-list');
 
     if (!opportunities.length) {
-        container.innerHTML = '<div class="target-empty">No catalog targets reach 30° altitude during the qualifying clear windows. Try reducing the minimum clear hours or check back after the next forecast update.</div>';
+        container.innerHTML = '<div class="target-empty">No catalog targets reach 30° altitude during the confident or possible windows. Try reducing the minimum clear hours or check back after the next forecast update.</div>';
         return;
     }
 
@@ -484,8 +556,14 @@ function renderTargetPlanner(opportunities, data) {
         const start = formatLocationTime(opportunity.start, data.timezone);
         const end = formatLocationTime(opportunity.end, data.timezone);
 
+        const confidenceLabel = opportunity.confidence === 'possible'
+            ? 'Possible'
+            : opportunity.confidence === 'legacy'
+                ? 'Single-source estimate'
+                : 'Confident';
+
         return `
-            <article class="target-item">
+            <article class="target-item ${opportunity.confidence}">
                 <div class="target-heading">
                     <div>
                         <div class="target-name">${escapeHtml(opportunity.target.name)}</div>
@@ -495,7 +573,7 @@ function renderTargetPlanner(opportunities, data) {
                 </div>
                 <div class="target-night">${dayName} · ${dateStr}</div>
                 <div class="target-time">${start}–${end}</div>
-                <div class="target-meta">Max altitude ${Math.round(opportunity.maxAltitude)}° · avg cloud ${opportunity.avgCloud}%</div>
+                <div class="target-meta"><span class="target-confidence ${opportunity.confidence}">${confidenceLabel}</span> · ${formatAgreement(opportunity)} · max altitude ${Math.round(opportunity.maxAltitude)}° · median cloud ${opportunity.avgCloud}%</div>
             </article>
         `;
     }).join('');
@@ -504,17 +582,80 @@ function renderTargetPlanner(opportunities, data) {
 // ------------------------------------------------------------
 // Clear windows — consecutive clear hours between sunset & 2 AM
 // ------------------------------------------------------------
+function makeWindow(run, confidence, legacy = false, agreementLevel = null) {
+    const votes = run.map(hour => hour.clearVotes);
+    return {
+        start: run[0].time,
+        end: new Date(run[run.length - 1].time.getTime() + 3600000),
+        hours: run.length,
+        avgCloud: Math.round(run.reduce((sum, hour) => sum + hour.cloud, 0) / run.length),
+        clearHours: run,
+        confidence,
+        legacy,
+        agreementLevel: agreementLevel ?? Math.min(...votes),
+        minVotes: Math.min(...votes),
+        maxVotes: Math.max(...votes),
+        modelCount: Math.max(...run.map(hour => hour.modelCount)),
+    };
+}
+
+function formatAgreement(window) {
+    if (!window) return '';
+    if (window.legacy) return 'single-source estimate';
+    const total = window.modelCount || 1;
+    const level = window.agreementLevel ?? window.minVotes;
+    return `${level}/${total} models agree throughout`;
+}
+
+function longestRunAtVoteLevel(hours, level) {
+    let best = [];
+    let run = [];
+    for (const hour of hours) {
+        if (hour.clearVotes >= level) {
+            run.push(hour);
+            if (run.length > best.length) best = run.slice();
+        } else {
+            run = [];
+        }
+    }
+    return best;
+}
+
+function bestWindowFromLevels(hours, levels, minHours, confidence, legacy, prioritizeAgreement) {
+    let best = null;
+    for (const level of levels) {
+        const run = longestRunAtVoteLevel(hours, level);
+        if (run.length < minHours) continue;
+        const candidate = makeWindow(run, confidence, legacy, level);
+        if (prioritizeAgreement) return candidate;
+        if (!best || candidate.hours > best.hours ||
+            (candidate.hours === best.hours && candidate.agreementLevel > best.agreementLevel)) {
+            best = candidate;
+        }
+    }
+    return best;
+}
+
+function voteLevels(maximum, minimum) {
+    const levels = [];
+    for (let level = maximum; level >= minimum; level -= 1) levels.push(level);
+    return levels;
+}
+
 function analyzeClearWindows(data, settings) {
     const times = data.hourly.time;
     const clouds = data.hourly.cloud_cover;
     const daily = data.daily;
     const now = new Date(data.current.time);
+    const hasModels = Array.isArray(data.modelClouds);
+    const consensusLevel = hasModels ? CONSENSUS_VOTES : 1;
+    const maxVotes = hasModels ? data.modelCount : 1;
 
     const nights = [];
     const nightCount = Math.min(7, daily.time.length - 1);
 
     for (let d = 0; d < nightCount; d++) {
-        const night = { date: daily.time[d], dayIndex: d, bestWindow: null, clearRunHours: 0 };
+        const night = { date: daily.time[d], dayIndex: d, bestWindow: null, possibleWindow: null, clearRunHours: 0, hours: [] };
 
         if (daily.sunset[d] && daily.time[d + 1]) {
             const windowStart = new Date(daily.sunset[d]);
@@ -525,35 +666,40 @@ function analyzeClearWindows(data, settings) {
             const hours = [];
             for (let i = 0; i < times.length; i++) {
                 const t = new Date(times[i]);
-                if (t < windowStart || t > windowEnd) continue;
-                hours.push({ time: t, iso: times[i], cloud: clouds[i] });
+                if (t < windowStart || t >= windowEnd) continue;
+                const modelClouds = (hasModels ? data.modelClouds[i] : [clouds[i]]).filter(Number.isFinite);
+                hours.push({
+                    time: t,
+                    iso: times[i],
+                    cloud: clouds[i],
+                    modelClouds,
+                    clearVotes: modelClouds.filter(value => value <= settings.clearThreshold).length,
+                    modelCount: modelClouds.length,
+                });
             }
             night.hours = hours;
 
-            // Longest run of consecutive clear hours within the window
-            let bestRun = [];
-            let run = [];
             const analysisHours = d === 0 ? hours.filter(h => h.time >= now) : hours;
-            for (const h of analysisHours) {
-                if (h.cloud != null && h.cloud <= settings.clearThreshold) {
-                    run.push(h);
-                    if (run.length > bestRun.length) bestRun = run.slice();
-                } else {
-                    run = [];
-                }
-            }
+            const confidentLevels = voteLevels(maxVotes, consensusLevel);
+            const possibleLevels = voteLevels(consensusLevel - 1, 1);
 
-            night.clearRunHours = bestRun.length;
-
-            if (bestRun.length >= settings.minClearHours) {
-                night.bestWindow = {
-                    start: bestRun[0].time,
-                    end: new Date(bestRun[bestRun.length - 1].time.getTime() + 3600000),
-                    hours: bestRun.length,
-                    avgCloud: Math.round(bestRun.reduce((a, h) => a + h.cloud, 0) / bestRun.length),
-                    clearHours: bestRun,
-                };
-            }
+            night.clearRunHours = longestRunAtVoteLevel(analysisHours, 1).length;
+            night.bestWindow = bestWindowFromLevels(
+                analysisHours,
+                confidentLevels,
+                settings.minClearHours,
+                hasModels ? 'confident' : 'legacy',
+                !hasModels,
+                false
+            );
+            night.possibleWindow = bestWindowFromLevels(
+                analysisHours,
+                possibleLevels,
+                settings.minClearHours,
+                'possible',
+                !hasModels,
+                true
+            );
         }
         nights.push(night);
     }
@@ -564,23 +710,27 @@ function analyzeClearWindows(data, settings) {
 // Astrophotography recommendation
 // ------------------------------------------------------------
 function pickBestNight(nights) {
-    const qualifying = [];
-    nights.forEach((night) => {
-        night.moon = getMoonPhase(new Date(`${night.date}T12:00:00`));
-        if (night.bestWindow) qualifying.push(night);
-    });
+    const qualifying = nights.filter(night => night.bestWindow);
     qualifying.sort((a, b) =>
         b.bestWindow.hours - a.bestWindow.hours ||
-        a.bestWindow.avgCloud - b.bestWindow.avgCloud ||
-        a.moon.illumination - b.moon.illumination
+        b.bestWindow.agreementLevel - a.bestWindow.agreementLevel ||
+        a.bestWindow.avgCloud - b.bestWindow.avgCloud
     );
     return qualifying[0] || null;
 }
 
-function renderAstroRecommendation(nights, weatherData, bestDay, settings) {
-    const now = new Date();
-    const moon = getMoonPhase(now);
+function pickPossibleNight(nights) {
+    const possible = nights.filter(night => !night.bestWindow && night.possibleWindow);
+    possible.sort((a, b) =>
+        b.possibleWindow.agreementLevel - a.possibleWindow.agreementLevel ||
+        b.possibleWindow.hours - a.possibleWindow.hours ||
+        a.possibleWindow.avgCloud - b.possibleWindow.avgCloud
+    );
+    return possible[0] || null;
+}
 
+function renderAstroRecommendation(nights, weatherData, bestDay, settings) {
+    const moon = getMoonPhase(new Date());
     document.getElementById('moon-phase').textContent = `${moon.icon} ${moon.name}`;
     document.getElementById('moon-illum').textContent = `${moon.illumination}%`;
 
@@ -593,45 +743,56 @@ function renderAstroRecommendation(nights, weatherData, bestDay, settings) {
 
     const msgEl = document.getElementById('astro-message');
     const treatEl = document.getElementById('astro-treat');
+    const possibleDay = bestDay ? null : pickPossibleNight(nights);
+    const selectedDay = bestDay || possibleDay;
     treatEl.hidden = true;
 
-    if (!bestDay) {
+    if (!selectedDay) {
+        msgEl.className = 'astro-message none';
+        const modelText = weatherData.modelClouds
+            ? `None of the ${weatherData.modelCount} models offers`
+            : 'The available single-source estimate offers';
         msgEl.innerHTML = `
-            <strong>No clear skies coming up</strong> in the next ${nights.length} nights —
-            none offers at least ${settings.minClearHours} consecutive clear hours between sunset and ${settings.windowEndHour} AM.
-            As a consolation, enjoy these instead 👇
+            <strong>No clear windows indicated</strong> in the next ${nights.length} nights —
+            ${modelText} at least ${settings.minClearHours} consecutive hours at or below ${settings.clearThreshold}% cloud
+            between sunset and ${settings.windowEndHour} AM. As a consolation, enjoy these instead 👇
         `;
         treatEl.hidden = false;
         loadApodTreat();
         return;
     }
 
-    const dayDate = new Date(`${bestDay.date}T12:00:00`);
-    const dayName = bestDay.dayIndex === 0 ? 'tonight' : 
-        bestDay.dayIndex === 1 ? 'tomorrow night' :
-        dayDate.toLocaleDateString('en-US', { weekday: 'long' });
-    
-    const dateStr = dayDate.toLocaleDateString('en-US', { 
-        weekday: 'long', month: 'long', day: 'numeric' 
-    });
+    const isPossible = !bestDay;
+    const window = isPossible ? possibleDay.possibleWindow : bestDay.bestWindow;
+    const dayDate = new Date(`${selectedDay.date}T12:00:00`);
+    const dayName = selectedDay.dayIndex === 0
+        ? 'tonight'
+        : selectedDay.dayIndex === 1
+            ? 'tomorrow night'
+            : dayDate.toLocaleDateString('en-US', { weekday: 'long' });
+    const dateStr = dayDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    const fmtTime = date => date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const clearOutsideUrl = document.getElementById('clearoutside-link').href;
+    msgEl.className = `astro-message ${window.confidence}`;
 
-    const fmtTime = (d) => d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-    const w = bestDay.bestWindow;
-
-    let moonMsg = '';
-    if (bestDay.moon.illumination <= 15) {
-        moonMsg = ' The near-new moon means <span class="highlight">dark skies</span> — perfect for deep-sky objects and the Milky Way.';
-    } else if (bestDay.moon.illumination <= 40) {
-        moonMsg = ' Moderate moonlight — good for lunar and planetary photography.';
-    } else {
-        moonMsg = ' Bright moon may wash out faint deep-sky objects.';
+    if (isPossible) {
+        msgEl.innerHTML = `
+            <strong>Some sources suggest a chance of clear skies</strong> — possible <strong>${dayName}</strong>
+            (<span class="highlight">${dateStr}</span>): a ${window.hours}-hour window from ${fmtTime(window.start)} to ${fmtTime(window.end)}.
+            <div class="source-note">${formatAgreement(window)} · low confidence · <a href="${clearOutsideUrl}" target="_blank" rel="noopener">check Clear Outside</a> before setting up</div>
+        `;
+        return;
     }
 
+    const recommendationLead = window.legacy
+        ? 'Single-source estimate — next clear night is'
+        : 'Next clear night for astrophotography should be';
     msgEl.innerHTML = `
-        Next clear night for astrophotography should be <strong>${dayName}</strong>
-        (<span class="highlight">${dateStr}</span>): a <span class="highlight">${w.hours}-hour clear window
-        from ${fmtTime(w.start)} to ${fmtTime(w.end)}</span> between sunset and ${settings.windowEndHour} AM
-        (avg cloud cover ${w.avgCloud}%).${moonMsg}
+        ${recommendationLead} <strong>${dayName}</strong>
+        (<span class="highlight">${dateStr}</span>): a <span class="highlight">${window.hours}-hour clear window
+        from ${fmtTime(window.start)} to ${fmtTime(window.end)}</span> between sunset and ${settings.windowEndHour} AM
+        (median cloud cover ${window.avgCloud}%).
+        <div class="source-note">${formatAgreement(window)} · <a href="${clearOutsideUrl}" target="_blank" rel="noopener">cross-check Clear Outside</a></div>
     `;
 }
 
@@ -905,10 +1066,10 @@ function renderAll() {
     renderTargetPlanner(opportunities, state.weatherData);
 }
 
-function initKnobs() {
-    const threshold = document.getElementById('knob-threshold');
-    const minHours = document.getElementById('knob-minhours');
-    const endHour = document.getElementById('knob-endhour');
+function initSettings() {
+    const threshold = document.getElementById('setting-threshold');
+    const minHours = document.getElementById('setting-minhours');
+    const endHour = document.getElementById('setting-endhour');
 
     threshold.value = state.settings.clearThreshold;
     minHours.value = state.settings.minClearHours;
@@ -930,7 +1091,7 @@ function initKnobs() {
 
     [threshold, minHours, endHour].forEach((el) => el.addEventListener('change', apply));
 
-    document.getElementById('knob-reset').addEventListener('click', () => {
+    document.getElementById('setting-reset').addEventListener('click', () => {
         state.settings = { ...DEFAULT_SETTINGS };
         saveSettings();
         threshold.value = state.settings.clearThreshold;
@@ -984,7 +1145,7 @@ function initPwa() {
 
 // Init
 createStarfield();
-initKnobs();
+initSettings();
 initRedMode();
 initSessionPlanner();
 initPwa();
