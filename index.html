@@ -184,9 +184,9 @@
             </div>
             <div class="nebula-gallery-heading">
                 <h3>Explore the nebula catalog</h3>
-                <span>Real imagery · artistic image-derived relief</span>
+                <span>Real imagery · dot-colour holograms</span>
             </div>
-            <div id="nebula-gallery" class="nebula-gallery" aria-label="Nebula 3D viewer catalog"></div>
+            <div id="nebula-gallery" class="nebula-gallery" aria-label="Nebula dot hologram catalog"></div>
             <p class="target-note">Approximate J2000 coordinates · top 6 opportunities · your coordinates are used in memory only and never saved · <a href="CREDITS.md" target="_blank" rel="noopener">image credits &amp; accuracy notes</a></p>
         </section>
 
@@ -255,35 +255,35 @@
         <section class="nebula-viewer-dialog" role="dialog" aria-modal="true" aria-labelledby="nebula-viewer-title" aria-describedby="nebula-viewer-accuracy">
             <div class="nebula-viewer-header">
                 <div>
-                    <p class="nebula-viewer-eyebrow">Interactive image relief</p>
+                    <p class="nebula-viewer-eyebrow">Interactive dot-colour hologram</p>
                     <h2 id="nebula-viewer-title">Nebula</h2>
                     <p id="nebula-viewer-subtitle" class="nebula-viewer-subtitle"></p>
                 </div>
-                <button id="nebula-viewer-close" class="nebula-viewer-close" type="button" data-viewer-close aria-label="Close 3D viewer">×</button>
+                <button id="nebula-viewer-close" class="nebula-viewer-close" type="button" data-viewer-close aria-label="Close dot hologram viewer">×</button>
             </div>
             <div class="nebula-viewer-stage" id="nebula-viewer-stage">
-                <canvas id="nebula-viewer-canvas" tabindex="0" aria-label="Interactive image-derived 3D nebula relief. Drag or use arrow keys to rotate, scroll or use plus and minus to zoom, and press 0 to reset." hidden>
+                <canvas id="nebula-viewer-canvas" tabindex="0" aria-label="Interactive dot-colour nebula hologram. Drag or use arrow keys to rotate, scroll or use plus and minus to zoom, and press 0 to reset." hidden>
                     Your browser does not support the interactive canvas. The original 2D image is shown instead.
                 </canvas>
                 <img id="nebula-viewer-fallback" class="nebula-viewer-fallback" alt="" hidden>
-                <div class="nebula-viewer-loading" id="nebula-viewer-loading" role="status">Building image-derived relief…</div>
+                <div class="nebula-viewer-loading" id="nebula-viewer-loading" role="status">Sampling image colours into dots…</div>
                 <div class="nebula-viewer-stage-badge" aria-hidden="true">Drag to orbit · scroll / pinch to zoom</div>
             </div>
             <div class="nebula-viewer-controls" aria-label="Viewer controls">
                 <label class="nebula-depth-control" for="nebula-depth">
-                    <span>Artistic depth <output id="nebula-depth-value" for="nebula-depth">85%</output></span>
+                    <span>Hologram depth <output id="nebula-depth-value" for="nebula-depth">85%</output></span>
                     <input id="nebula-depth" type="range" min="0" max="160" step="5" value="85">
                 </label>
                 <button id="nebula-rotate" class="nebula-viewer-control" type="button" aria-pressed="false">Auto-rotate</button>
                 <button id="nebula-reset" class="nebula-viewer-control" type="button">Reset view</button>
                 <button id="nebula-2d" class="nebula-viewer-control" type="button" aria-pressed="false">2D image</button>
             </div>
-            <p id="nebula-viewer-accuracy" class="nebula-viewer-accuracy"><strong>Artistic image-derived relief — not measured 3D.</strong> Depth is estimated from the brightness and large-scale structure of this 2D image. It is a realistic visualization, not a scientific shape model; bright pixels are not necessarily physically closer.</p>
+            <p id="nebula-viewer-accuracy" class="nebula-viewer-accuracy"><strong>Dot-colour hologram — not measured 3D.</strong> Colored circular points are sampled from this 2D image. Their brightness, size, and artistic depth come from image luminance and structure; this is an artistic visualization, not a scientific shape model, and bright pixels are not necessarily physically closer.</p>
             <div class="nebula-viewer-info">
                 <p id="nebula-viewer-window" class="nebula-viewer-window"></p>
                 <p id="nebula-viewer-image-note" class="nebula-viewer-image-note"></p>
                 <p class="nebula-viewer-credit">Image: <a id="nebula-viewer-credit-link" href="CREDITS.md" target="_blank" rel="noopener noreferrer"></a> · <a id="nebula-viewer-license-link" href="CREDITS.md" target="_blank" rel="noopener noreferrer"></a></p>
-                <p class="nebula-viewer-alteration">Resized for the web; image-derived depth, edge fading, and lighting added by Astro Dashboard. Full credits and source notes are in <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</p>
+                <p class="nebula-viewer-alteration">Resized for the web; dot sampling, artistic depth, and holographic glow added by Astro Dashboard. Full credits and source notes are in <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</p>
             </div>
             <div class="nebula-viewer-actions">
                 <button id="nebula-viewer-plan" class="search-btn" type="button">Use in session planner</button>
