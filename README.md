@@ -10,7 +10,7 @@ A beautiful, dark-themed dashboard for astrophotography planning. Get today's we
 | ☁️ **Clear Window Forecast** | 7-night forecast built on **six-model agreement**: confident windows require at least 4/6 models throughout, while lower-support windows are labeled **Possible**. Includes quality ratings, a ⭐ on the recommended night, and exact agreement/times on hover |
 | 🔭 **Clear Outside** | The official [Clear Outside](https://clearoutside.com) forecast image for your location — detailed hourly astro data (cloud layers, visibility, dew risk, wind). The embed covers **~48 hours**; click through for their full 7-day interactive forecast |
 | 🌌 **Astrophotography Outlook** | Three explicit states: **Confident** (≥4/6 models agree throughout), **Possible** (only some models suggest a window, with exact agreement and a Clear Outside cross-check), or **None** (no model qualifies, with the APOD consolation treat) |
-| 🗓️ **Hourly Heatmap** | Seven nights of median hourly cloud cover, with past hours dimmed, confident windows outlined in cyan, possible windows in amber, and per-hour model votes on hover |
+| 🗓️ **Hourly Heatmap** | Seven nights of median hourly cloud cover from sunset through sunrise, with past hours dimmed, confident windows outlined in cyan, possible windows in amber, and per-hour model votes on hover |
 | 🎯 **Narrowband Target Planner** | Ranks popular emission-nebula targets by confidence, usable clear windows, hourly altitude (≥30°), and median cloud cover — no moon weighting |
 | 🌌 **HD Nebula Parallax** | Explore all 12 targets with sharp native-resolution local imagery, subtle iOS-style pointer and optional device-tilt parallax, layered ambient depth, visible credits, and a session-planner handoff |
 | 🔴 **Red Night Mode** | A persistent, dim-red theme for preserving dark adaptation, including dimmed forecast images and heatmap colors |
@@ -75,7 +75,7 @@ The recommendation has three explicit states:
 Every reported window has one minimum agreement level throughout; the dashboard does not combine hours with wildly different support into a vague range. Legacy single-source data is labeled as an estimate rather than consensus.
 
 ### Forecast Settings
-The **⚙️ Forecast settings** panel is inside the **Clear Window Forecast** card, next to the forecast and heatmap it controls. Changes recompute all confidence states instantly and persist in `localStorage`:
+The **⚙️ Forecast settings** panel is inside the **Clear Window Forecast** card, next to the forecast it controls. Changes recompute all confidence states instantly and persist in `localStorage`:
 - **Clear threshold** (default `30`) — max cloud cover % for a model hour to vote clear
 - **Min clear hours** (default `2`) — minimum consecutive hours required
 - **Window ends** (default `2`) — exclusive AM cutoff; the window runs from sunset until this hour
@@ -83,7 +83,7 @@ The **⚙️ Forecast settings** panel is inside the **Clear Window Forecast** c
 "Reset defaults" restores the defaults. Defaults and the consensus requirement live in `DEFAULT_SETTINGS`, `WEATHER_MODELS` and `CONSENSUS_VOTES` in `app.js`.
 
 ### Hourly Heatmap
-Uses the same hourly samples and confidence analysis as the recommendation. Columns are ordered from evening through the exclusive morning cutoff, cells show median cloud-cover percentages, and past hours on the current night are dimmed. Confident windows have cyan outlines; possible windows have amber dashed outlines. Hovering a cell shows its model vote count, model-cloud median and window agreement. The grid scrolls horizontally on small screens.
+Uses the same hourly weather data and confidence analysis as the recommendation. Columns are ordered from evening through each night's sunrise, independently of the exclusive morning cutoff used for clear-window recommendations; the hourly sample at sunrise is included when present. Cells show median cloud-cover percentages, and past hours on the current night are dimmed. Confident windows have cyan outlines; possible windows have amber dashed outlines. Hovering a cell shows its model vote count, model-cloud median and window agreement. The grid scrolls horizontally on small screens.
 
 ### Narrowband Target Planner
 Ships with a small catalog of popular emission-nebula targets and approximate J2000 coordinates. For each confident or possible clear hour it computes local sidereal time and target altitude from the current in-memory latitude/longitude. Only runs at or above **30° altitude** that also meet the configured minimum clear-hour count are ranked. Confident opportunities appear first, followed by possible opportunities with amber styling and exact agreement labels. Moon illumination is not used. The top six opportunities are shown with location-local times.
@@ -102,7 +102,7 @@ The header toggle applies a dim-red theme and reduces the brightness of images a
 Stores target, date, filter/mode, sub-exposure seconds, sub count, notes and a creation timestamp under `astroDashSessions` in `localStorage`. Total integration is calculated as `subSeconds × subCount`. Saved text is escaped before rendering, entries can be deleted, and there is deliberately **no location or address field**.
 
 ### Field PWA
-`manifest.webmanifest`, generated 192/512 PNG icons and `sw.js` make the dashboard installable. The service worker uses network-first loading for same-origin static assets and falls back to the cached app shell offline. The `astro-dashboard-trial-v8` shell includes the viewer script, credits, and all 12 local nebula images. Cross-origin weather, news and image requests are not cached. Cache cleanup is limited to this app’s `astro-dashboard-` prefix. Service workers require HTTPS or localhost; bump `CACHE_NAME` in `sw.js` when changing the cached shell.
+`manifest.webmanifest`, generated 192/512 PNG icons and `sw.js` make the dashboard installable. The service worker uses network-first loading for same-origin static assets and falls back to the cached app shell offline. The `astro-dashboard-trial-v9` shell includes the viewer script, credits, and all 12 local nebula images. Cross-origin weather, news and image requests are not cached. Cache cleanup is limited to this app’s `astro-dashboard-` prefix. Service workers require HTTPS or localhost; bump `CACHE_NAME` in `sw.js` when changing the cached shell.
 
 ### Privacy & Local Storage
 There is **no saved-locations feature and no location history**. Current coordinates are used in memory for forecasts and target-altitude calculations. As before, optional browser geolocation and city search send coordinates to the relevant weather/geocoding providers, and the resolved city name is displayed; the dashboard does not publish a home address. Only forecast settings, the red-mode preference and location-free session entries are persisted in `localStorage`.
@@ -125,7 +125,7 @@ Trial-Dashboard/
 ├── app.js                # Weather, clear windows, targets, sessions and news
 ├── nebula-viewer.js      # Native-image parallax presentation and accessible modal
 ├── manifest.webmanifest  # Installable PWA metadata
-├── sw.js                 # Same-origin offline app-shell caching (v8)
+├── sw.js                 # Same-origin offline app-shell caching (v9)
 ├── CREDITS.md            # Image credits, licenses and accuracy notes
 ├── assets/nebulae/       # Twelve optimized local nebula images
 ├── icon-192.png          # Generated app icon
