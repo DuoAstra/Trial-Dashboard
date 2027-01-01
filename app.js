@@ -343,7 +343,7 @@ function renderHeatmap(nights, best, data) {
     const hourSet = new Set();
 
     nights.forEach(night => {
-        (night.hours || []).forEach(hour => hourSet.add(hour.time.getHours()));
+        (night.heatmapHours || night.hours || []).forEach(hour => hourSet.add(hour.time.getHours()));
     });
 
     const order = hour => hour >= 12 ? hour - 24 : hour;
@@ -365,7 +365,7 @@ function renderHeatmap(nights, best, data) {
         const dayName = idx === 0 ? 'Tonight' : dayNames[date.getDay()];
         const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         const isBest = best && best.date === night.date;
-        const byHour = new Map((night.hours || []).map(hour => [hour.time.getHours(), hour]));
+        const byHour = new Map((night.heatmapHours || night.hours || []).map(hour => [hour.time.getHours(), hour]));
 
         html += `<div class="heatmap-night${isBest ? ' recommended' : ''}">${isBest ? '⭐ ' : ''}${dayName}<span>${dateStr}</span></div>`;
 
@@ -757,29 +757,38 @@ function analyzeClearWindows(data, settings) {
     const nightCount = Math.min(7, daily.time.length - 1);
 
     for (let d = 0; d < nightCount; d++) {
-        const night = { date: daily.time[d], dayIndex: d, bestWindow: null, possibleWindow: null, clearRunHours: 0, hours: [] };
+        const night = { date: daily.time[d], dayIndex: d, bestWindow: null, possibleWindow: null, clearRunHours: 0, hours: [], heatmapHours: [] };
 
         if (daily.sunset[d] && daily.time[d + 1]) {
             const windowStart = new Date(daily.sunset[d]);
             const windowEnd = new Date(
                 `${daily.time[d + 1]}T${String(settings.windowEndHour).padStart(2, '0')}:00:00`
             );
+            const sunrise = new Date(daily.sunrise[d + 1]);
+            const hasSunrise = Number.isFinite(sunrise.getTime()) && sunrise > windowStart;
 
             const hours = [];
+            const heatmapHours = [];
             for (let i = 0; i < times.length; i++) {
                 const t = new Date(times[i]);
-                if (t < windowStart || t >= windowEnd) continue;
+                if (t < windowStart) continue;
+                const inWindow = t < windowEnd;
+                const inHeatmap = hasSunrise ? t <= sunrise : t < windowEnd;
+                if (!inWindow && !inHeatmap) continue;
                 const modelClouds = (hasModels ? data.modelClouds[i] : [clouds[i]]).filter(Number.isFinite);
-                hours.push({
+                const sample = {
                     time: t,
                     iso: times[i],
                     cloud: clouds[i],
                     modelClouds,
                     clearVotes: modelClouds.filter(value => value <= settings.clearThreshold).length,
                     modelCount: modelClouds.length,
-                });
+                };
+                if (inWindow) hours.push(sample);
+                if (inHeatmap) heatmapHours.push(sample);
             }
             night.hours = hours;
+            night.heatmapHours = heatmapHours;
 
             const analysisHours = d === 0 ? hours.filter(h => h.time >= now) : hours;
             const confidentLevels = voteLevels(maxVotes, consensusLevel);
